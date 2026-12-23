@@ -7,10 +7,13 @@ from PIL import Image
 def normalize(path: Path, size: tuple[int, int]) -> None:
     if not path.is_file():
         raise SystemExit(f"Missing required image: {path}")
+    # Ubuntu's distro Pillow may predate Image.Resampling (introduced in 9.1).
+    # Keep compatibility with both older and newer Pillow releases.
+    lanczos = getattr(getattr(Image, "Resampling", Image), "LANCZOS")
     with Image.open(path) as source:
         image = source.convert("RGB")
         if image.size != size:
-            image = image.resize(size, Image.Resampling.LANCZOS)
+            image = image.resize(size, lanczos)
         image.save(path, format="PNG", optimize=True)
     with Image.open(path) as check:
         if check.size != size or check.mode != "RGB" or check.format != "PNG":
