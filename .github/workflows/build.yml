@@ -15,7 +15,6 @@ jobs:
       TITLE_ID: LUNA00001
       APP_VERSION: "1.00"
       OO_TOOLCHAIN_VERSION: v0.5.4
-      OO_PS4_TOOLCHAIN: ${{ runner.temp }}/OpenOrbisSDK
 
     steps:
       - name: Check out LunaPulse
@@ -30,6 +29,8 @@ jobs:
 
       - name: Install OpenOrbis PS4 Toolchain
         shell: bash
+        env:
+          OO_PS4_TOOLCHAIN: ${{ runner.temp }}/OpenOrbisSDK
         run: |
           set -euo pipefail
           mkdir -p "$OO_PS4_TOOLCHAIN"
@@ -48,6 +49,8 @@ jobs:
 
       - name: Install LibOrbisPkg
         shell: bash
+        env:
+          OO_PS4_TOOLCHAIN: ${{ runner.temp }}/OpenOrbisSDK
         run: |
           set -euo pipefail
           PKG_TOOLS_DIR="$OO_PS4_TOOLCHAIN/bin/linux"
@@ -69,9 +72,10 @@ jobs:
 
       - name: Build application and package
         shell: bash
+        env:
+          OO_PS4_TOOLCHAIN: ${{ runner.temp }}/OpenOrbisSDK
         run: |
           set -euo pipefail
-          export OO_PS4_TOOLCHAIN
           export PATH="$OO_PS4_TOOLCHAIN/bin/linux:$OO_PS4_TOOLCHAIN:$PATH"
           make clean
           make pkg
