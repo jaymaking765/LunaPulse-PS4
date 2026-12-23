@@ -16,7 +16,6 @@ BUILD_DIR   := $(CURDIR)/build
 OBJ_DIR     := $(BUILD_DIR)/obj
 STAGE_DIR   := $(BUILD_DIR)/stage
 SYS_DIR     := $(STAGE_DIR)/sce_sys
-ASSET_DIR   := $(STAGE_DIR)/assets
 SOURCE      := src/main.c
 OBJECT      := $(OBJ_DIR)/main.o
 ELF         := $(BUILD_DIR)/$(APP_NAME).elf
@@ -74,11 +73,9 @@ $(PARAM_SFO): | check-tools
 	$(PKG_TOOL) sfo_setentry "$@" VERSION --type Utf8 --maxsize 8 --value "$(VERSION)"
 
 stage-assets: $(EBOOT) $(PARAM_SFO)
-	@test -f web/index.html || { echo "Missing web/index.html"; exit 1; }
 	@test -f sce_sys/icon0.png || { echo "Missing sce_sys/icon0.png"; exit 1; }
 	@test -f sce_sys/pic0.png || { echo "Missing sce_sys/pic0.png"; exit 1; }
-	@mkdir -p "$(ASSET_DIR)" "$(STAGE_DIR)/sce_module"
-	@cp -R web/. "$(ASSET_DIR)/"
+	@mkdir -p "$(STAGE_DIR)/sce_module"
 	@cp sce_sys/icon0.png sce_sys/pic0.png "$(SYS_DIR)/"
 	@python3 scripts/prepare_assets.py "$(STAGE_DIR)"
 	@for module in libc.prx libSceFios2.prx; do \

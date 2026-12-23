@@ -125,7 +125,7 @@ static void draw_ui(SDL_Renderer *renderer) {
             fill(renderer, x, 410, 350, 470, 20, 29, 43);
             draw_text(renderer, x + 24, 455, "DISCOVER", 2, 0, 168, 255);
             draw_text(renderer, x + 24, 535, "ANIME COLLECTION", 2, 235, 240, 248);
-            draw_text(renderer, x + 24, 820, "ONLINE CATALOG IN WEB PREVIEW", 1, 145, 160, 180);
+            draw_text(renderer, x + 24, 820, "NATIVE CATALOG IN DEVELOPMENT", 1, 145, 160, 180);
         }
     } else if (selected_nav == 2) {
         draw_text(renderer, 350, 150, "WEEKLY AIR SCHEDULE", 4, 245, 247, 252);
@@ -155,7 +155,7 @@ static void draw_ui(SDL_Renderer *renderer) {
         fill(renderer, 395, 330, 135, 135, 28, 66, 105);
         draw_text(renderer, 435, 385, "LP", 4, 245, 249, 255);
         draw_text(renderer, 575, 350, "LOCAL PROFILE", 3, 235, 240, 248);
-        draw_text(renderer, 575, 425, "PROFILE EDITING IS AVAILABLE IN WEB PREVIEW", 1, 145, 160, 180);
+        draw_text(renderer, 575, 425, "NATIVE PROFILE IN DEVELOPMENT", 1, 145, 160, 180);
         draw_text(renderer, 350, 590, "MY WATCHLIST", 3, 244, 247, 252);
         fill(renderer, 350, 650, 1510, 270, 20, 29, 43);
         draw_text(renderer, 395, 710, "YOUR SAVED ANIME WILL APPEAR HERE", 2, 145, 160, 180);

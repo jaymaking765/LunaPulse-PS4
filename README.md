@@ -1,32 +1,33 @@
 # LunaPulse-PS4
 
-A dark, anime-discovery interface and early native PS4 homebrew scaffold for jailbroken PS4 systems.
+LunaPulse is being developed as a **native PS4 homebrew application** for jailbroken PS4 systems. The installed application is intended to render its own interface with SDL2 and receive DualShock 4 input directly. It is not intended to launch a browser, webview, or bundled website.
 
-## Current project status
+## Current status
 
-This repository contains an early OpenOrbis build pipeline and a browser-based UI prototype. It is **not yet a verified, installable PS4 application**. The native entry point is currently a bootstrap loop; a supported PS4 graphics/input renderer still needs to be implemented and tested on hardware or an emulator.
+This is an early native application scaffold, not a finished anime application and not yet verified to launch reliably on PS4 hardware. The native executable currently draws a static SDL2 interface with basic sidebar navigation. The catalog, search, schedule, watchlist, profile editing, and playback are not yet implemented in the native app.
 
-## Frontend preview
+The old web directory is not part of the PS4 package and is not used as the application's runtime.
 
-Open `web/index.html` in a modern browser or serve the repository with a local static web server. The frontend uses the public AniList GraphQL API for anime metadata, covers, trending titles, and airing schedules. It does not stream or host anime episodes.
+## Native implementation roadmap
 
-## Features in the preview
+1. Stabilize startup and verify the SDL2/OpenOrbis runtime on hardware.
+2. Implement native focus, navigation, and actionable screens for all sections.
+3. Add a native AniList GraphQL client and render returned metadata in SDL2.
+4. Add native local profile and watchlist persistence.
+5. Investigate a compatible native playback path before implementing episode playback.
 
-- Dark 1080p-inspired LunaPulse layout with Home, Browse, Schedule, Community, Profile, and Notifications views.
-- AniList-powered trending and seasonal anime discovery.
-- Search, genre and sort filters, airing schedule, title detail panels, and local watchlist.
-- Local profile preferences stored in browser localStorage.
-- Keyboard focus navigation and basic gamepad button handling.
+AniList is intended to provide metadata only. It does not provide the application's UI or an episode-streaming service.
 
-## PS4 build
+## Build
 
-The GitHub Actions workflow in `.github/workflows/build.yml` uses OpenOrbis and LibOrbisPkg. The packaging recipe and native ABI/library flags are scaffolding and must be validated against the exact installed tool versions. A successful CI package build alone would not prove the interface runs on PS4.
+GitHub Actions uses OpenOrbis and LibOrbisPkg to compile and package the native executable. A successful CI build confirms compilation and package structure only; it does not prove PS4 launch compatibility. Do not treat a generated PKG as hardware-tested.
 
-## Controls
+- Title: LunaPulse
+- Title ID: LUNA00001
+- Version: 1.00
+- Native renderer: SDL2 software renderer
+- Input: DualShock 4 through OpenOrbis Pad APIs
 
-- Keyboard: arrows to move focus, Enter to select, Escape to close/back, / to search.
-- DualShock 4: basic button input is detected in the browser preview where a browser runtime exposes the Gamepad API.
+## Safety note
 
-## Legal and network notes
-
-LunaPulse is an anime discovery frontend. It links to metadata and official trailer references where provided; it does not provide copyrighted video streams. AniList API availability and network access are required for live catalog data.
+Because an earlier build froze the console during launch, new packages should not be installed until startup compatibility has been independently verified on suitable test hardware or a compatible emulator.

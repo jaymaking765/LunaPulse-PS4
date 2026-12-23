@@ -41,6 +41,8 @@ def main() -> None:
         raise SystemExit("usage: verify_package.py <staging-directory> <pkg-file>")
     stage, pkg = Path(sys.argv[1]), Path(sys.argv[2])
     required = ["eboot.bin", "sce_sys/param.sfo", "sce_sys/icon0.png", "sce_sys/pic0.png"]
+    if (stage / "assets").exists():
+        raise SystemExit("Browser assets must not be included in the native PS4 package")
     for rel in required:
         p = stage / rel
         if not p.is_file() or p.stat().st_size == 0:
@@ -60,7 +62,7 @@ def main() -> None:
     if header[:4] != bytes((0x7F, 0x43, 0x4E, 0x54)):
         raise SystemExit(f"Unexpected PS4 PKG magic: {header[:4].hex()}")
     print(f"Package structure checks passed: {pkg} ({pkg.stat().st_size} bytes)")
-    print("SFO identity, eboot, icon0 (512x512 RGB), and pic0 (1920x1080 RGB) validated.")
+    print("Native-only package validated: no browser assets; SFO identity, eboot, icon0 (512x512 RGB), and pic0 (1920x1080 RGB) present.")
     print("Note: structural validation does not emulate a PS4 or prove launch compatibility.")
 
 if __name__ == "__main__":
