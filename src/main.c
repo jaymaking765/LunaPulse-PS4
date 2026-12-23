@@ -6,6 +6,7 @@
 #include <orbis/Pad.h>
 #include <orbis/UserService.h>
 #include <stdint.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -110,6 +111,45 @@ static void draw_outline(SDL_Renderer *renderer, int x, int y, int w, int h,
     SDL_RenderDrawRect(renderer, &rect);
     rect.x++; rect.y++; rect.w -= 2; rect.h -= 2;
     SDL_RenderDrawRect(renderer, &rect);
+}
+
+static void draw_search_icon(SDL_Renderer *renderer, int cx, int cy) {
+    SDL_SetRenderDrawColor(renderer, 220, 228, 239, 255);
+    for (int angle = 0; angle < 360; angle += 12) {
+        float radians = (float)angle * 3.14159265f / 180.0f;
+        SDL_RenderDrawPoint(renderer, cx + (int)(8.0f * cosf(radians)),
+                            cy + (int)(8.0f * sinf(radians)));
+    }
+    SDL_RenderDrawLine(renderer, cx + 6, cy + 6, cx + 15, cy + 15);
+}
+
+static void draw_bell_icon(SDL_Renderer *renderer, int cx, int cy) {
+    SDL_SetRenderDrawColor(renderer, 220, 228, 239, 255);
+    SDL_RenderDrawLine(renderer, cx - 9, cy + 7, cx - 7, cy - 3);
+    SDL_RenderDrawLine(renderer, cx - 7, cy - 3, cx - 3, cy - 8);
+    SDL_RenderDrawLine(renderer, cx - 3, cy - 8, cx + 3, cy - 8);
+    SDL_RenderDrawLine(renderer, cx + 3, cy - 8, cx + 7, cy - 3);
+    SDL_RenderDrawLine(renderer, cx + 7, cy - 3, cx + 9, cy + 7);
+    SDL_RenderDrawLine(renderer, cx - 12, cy + 8, cx + 12, cy + 8);
+    SDL_RenderDrawLine(renderer, cx - 4, cy + 11, cx + 4, cy + 11);
+    SDL_RenderDrawPoint(renderer, cx, cy - 12);
+}
+
+static void draw_avatar_icon(SDL_Renderer *renderer, int cx, int cy) {
+    SDL_SetRenderDrawColor(renderer, 0, 168, 255, 255);
+    for (int angle = 0; angle < 360; angle += 8) {
+        float radians = (float)angle * 3.14159265f / 180.0f;
+        SDL_RenderDrawPoint(renderer, cx + (int)(22.0f * cosf(radians)),
+                            cy + (int)(22.0f * sinf(radians)));
+    }
+    SDL_SetRenderDrawColor(renderer, 168, 213, 245, 255);
+    for (int y = -4; y <= 4; ++y)
+        for (int x = -4; x <= 4; ++x)
+            if (x * x + y * y <= 16) SDL_RenderDrawPoint(renderer, cx + x, cy + y - 6);
+    for (int y = 5; y <= 14; ++y)
+        for (int x = -10; x <= 10; ++x)
+            if (x * x + (y - 5) * (y - 5) <= 100)
+                SDL_RenderDrawPoint(renderer, cx + x, cy + y - 1);
 }
 
 static int content_item_count(void) {
@@ -408,7 +448,7 @@ static void poster_card(SDL_Renderer *r, int x, int y, int w, int h,
         if ((size_t)index < anilist_count) {
             const char *source = anilist_items[index].english[0]
                 ? anilist_items[index].english : anilist_items[index].romaji;
-            snprintf(live_title, sizeof(live_title), "%s", source);
+            snprintf(live_title, sizeof(live_title), "%.24s", source);
             display_title = live_title;
         }
         draw_cached_cover(r, (size_t)index, x, y, w, h);
@@ -456,11 +496,10 @@ static void draw_ui(SDL_Renderer *renderer) {
                   i == selected_nav ? 246 : 187,
                   i == selected_nav ? 255 : 202);
     }
-    draw_text(renderer, 1530, 36, "S", 3, 220, 228, 239);
-    draw_text(renderer, 1630, 36, "!", 3, 220, 228, 239);
+    draw_search_icon(renderer, 1530, 42);
+    draw_bell_icon(renderer, 1630, 42);
     fill(renderer, 1767, 20, 50, 50, 20, 48, 77);
-    draw_outline(renderer, 1765, 18, 54, 54, 0, 168, 255);
-    draw_text(renderer, 1785, 36, "A", 2, 240, 245, 255);
+    draw_avatar_icon(renderer, 1792, 45);
 
     if (selected_nav == 0) {
         /* Full-bleed AniList hero banner with a left-to-right dark overlay. */
