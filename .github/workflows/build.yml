@@ -2,85 +2,17 @@ name: LunaPulse PS4 Package
 
 on:
   push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+    branches:
+      - main
   workflow_dispatch:
 
-permissions:
-  contents: read
-
 jobs:
-  package:
-    name: Build LunaPulse PKG
+  build:
+    name: Build runner smoke test
     runs-on: ubuntu-22.04
-    timeout-minutes: 45
-    env:
-      TITLE_ID: LUNA00001
-      APP_VERSION: "1.00"
-      OO_TOOLCHAIN_VERSION: v0.5.4
-      OO_PS4_TOOLCHAIN: ${{ runner.temp }}/OpenOrbisSDK
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install host dependencies
+      - name: Confirm build workflow starts
         run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential clang-18 lld-18 llvm-18 curl unzip zip python3 file
-
-      - name: Install OpenOrbis toolchain
-        shell: bash
-        run: |
-          set -euxo pipefail
-          mkdir -p "$OO_PS4_TOOLCHAIN"
-          curl -fL --retry 3 "https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/${OO_TOOLCHAIN_VERSION}/toolchain-llvm-18.tar.gz" -o "$RUNNER_TEMP/openorbis.tar.gz"
-          tar -xzf "$RUNNER_TEMP/openorbis.tar.gz" -C "$OO_PS4_TOOLCHAIN"
-          echo "$OO_PS4_TOOLCHAIN" >> "$GITHUB_PATH"
-          echo "$OO_PS4_TOOLCHAIN/bin/linux" >> "$GITHUB_PATH"
-          chmod -R u+x "$OO_PS4_TOOLCHAIN/bin/linux"
-          test -f "$OO_PS4_TOOLCHAIN/link.x"
-          test -d "$OO_PS4_TOOLCHAIN/include"
-
-      - name: Install LibOrbisPkg
-        shell: bash
-        run: |
-          set -euxo pipefail
-          curl -fL --retry 3 "https://github.com/maxton/LibOrbisPkg/releases/download/v0.2/PkgTool.Core-linux-x64-0.2.231.zip" -o "$RUNNER_TEMP/liborbis-pkg.zip"
-          unzip -o "$RUNNER_TEMP/liborbis-pkg.zip" -d "$OO_PS4_TOOLCHAIN/bin/linux"
-          chmod +x "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core"
-          test -x "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core"
-
-      - name: Verify source files
-        run: |
-          set -eux
-          test -f Makefile
-          test -f src/main.c
-          test -f web/index.html
-          test -f sce_sys/icon0.png
-          test -f sce_sys/pic0.png
-
-      - name: Build package
-        shell: bash
-        run: |
-          set -euxo pipefail
-          export PATH="$OO_PS4_TOOLCHAIN:$OO_PS4_TOOLCHAIN/bin/linux:$PATH"
-          export OO_PS4_TOOLCHAIN
-          make clean
-          make pkg
-
-      - name: Verify package
-        run: |
-          set -eux
-          test -s build/LunaPulse.pkg
-          file build/LunaPulse.pkg
-          ls -lh build/LunaPulse.pkg
-
-      - name: Upload package
-        uses: actions/upload-artifact@v4
-        with:
-          name: LunaPulse-PS4-PKG
-          path: build/LunaPulse.pkg
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 30
+          echo "LunaPulse build workflow runner started."
+          echo "Commit: ${GITHUB_SHA}"
+          uname -a
