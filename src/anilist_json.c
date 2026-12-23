@@ -186,6 +186,9 @@ int anilist_parse_trending(const char *json, size_t length, AnilistMedia *items,
         get_text(json,tokens,title,"english",item.english,sizeof(item.english));
         cover=object_get(json,tokens,i,"coverImage");
         get_text(json,tokens,cover,"large",item.cover_url,sizeof(item.cover_url));
+        cover=object_get(json,tokens,i,"bannerImage");
+        if (cover!=(size_t)-1 && tokens[cover].type==J_STRING)
+            (void)copy_string(json,tokens,cover,item.banner_url,sizeof(item.banner_url));
         v=object_get(json,tokens,i,"episodes"); (void)number_value(json,tokens,v,&item.episodes);
         v=object_get(json,tokens,i,"averageScore"); (void)number_value(json,tokens,v,&item.average_score);
         if(item.id>0 && (item.romaji[0] || item.english[0])) items[n++]=item;
