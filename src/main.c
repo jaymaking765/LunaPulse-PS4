@@ -541,6 +541,13 @@ static void handle_dualshock4(void) {
     pressed = state.buttons & ~previous_pad_buttons;
     previous_pad_buttons = state.buttons;
 
+    /* Shoulder buttons are the primary horizontal tab switch controls. */
+    if (!detail_open && (pressed & ORBIS_PAD_BUTTON_L1)) {
+        move_nav(-1);
+    } else if (!detail_open && (pressed & ORBIS_PAD_BUTTON_R1)) {
+        move_nav(1);
+    }
+
     /* The sidebar is vertical: map D-pad up/down and the left stick's
        vertical axis only. Left/right must not change the selected row. */
     if (content_focus && !detail_open) {
