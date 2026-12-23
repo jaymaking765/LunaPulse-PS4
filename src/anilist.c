@@ -160,3 +160,111 @@ int anilist_fetch_trending(char *response, size_t response_capacity,
     close_request(request_id, connection_id, template_id);
     return 0;
 }
+
+
+/* AniList cover artwork is served from this CDN host. Keep URL validation
+   narrow: metadata from the API must not turn the image worker into an
+   arbitrary-URL fetcher. */
+static int valid_cover_url(const char *url)
+{
+    static const char prefix[] =
+        "https://s4.anilist.co/file/anilistcdn/media/";
+    size_t i;
+    if (!url || strncmp(url, prefix, sizeof(prefix) - 1) != 0)
+        return 0;
+    for (i = sizeof(prefix) - 1; url[i]; ++i) {
+        unsigned char c = (unsigned char)url[i];
+        if (c <= 0x20 || c == '"' || c == '\\' || c == '#')
+            return 0;
+    }
+    return i > sizeof(prefix) - 1 && i < 240;
+}
+
+int anilist_fetch_cover(const char *url, uint8_t *image,
+                        size_t image_capacity, size_t *image_size)
+{
+    int result, template_id = -1, connection_id = -1, request_id = -1;
+    int status_code = 0;
+    size_t used = 0;
+    uint8_t chunk[RESPONSE_CHUNK_BYTES];
+
+    if (image_size) *image_size = 0;
+    if (!image || image_capacity < 16 || image_capacity > 8u * 1024u * 1024u ||
+        !image_size || !valid_cover_url(url))
+        return -30;
+    image[0] = 0;
+
+    result = initialize_http();
+    if (result < 0) return result;
+
+    template_id = sceHttpCreateTemplate(http_context_id, ANILIST_AGENT,
+                                        ORBIS_HTTP_VERSION_1_1, 1);
+    if (template_id < 0) return -31;
+
+    connection_id = sceHttpCreateConnectionWithURL(template_id, url, 1);
+    if (connection_id < 0) {
+        close_request(-1, -1, template_id);
+        return -32;
+    }
+
+    request_id = sceHttpCreateRequestWithURL(
+        connection_id, ORBIS_METHOD_GET, url, 0);
+    if (request_id < 0) {
+        close_request(-1, connection_id, template_id);
+        return -33;
+    }
+
+    result = sceHttpAddRequestHeader(request_id, "Accept",
+                                     "image/jpeg,image/png", 0);
+    if (result < 0) {
+        close_request(request_id, connection_id, template_id);
+        return -34;
+    }
+
+    result = sceHttpSendRequest(request_id, NULL, 0);
+    if (result < 0) {
+        close_request(request_id, connection_id, template_id);
+        return -35;
+    }
+
+    result = sceHttpGetStatusCode(request_id, &status_code);
+    if (result < 0 || status_code != 200) {
+        close_request(request_id, connection_id, template_id);
+        return status_code > 0 ? -2000 - status_code : -36;
+    }
+
+    for (;;) {
+        int received = sceHttpReadData(request_id, chunk, sizeof(chunk));
+        if (received < 0) {
+            close_request(request_id, connection_id, template_id);
+            image[0] = 0;
+            return -37;
+        }
+        if (received == 0) break;
+        if ((size_t)received > image_capacity - used) {
+            close_request(request_id, connection_id, template_id);
+            image[0] = 0;
+            return -38;
+        }
+        memcpy(image + used, chunk, (size_t)received);
+        used += (size_t)received;
+    }
+
+    close_request(request_id, connection_id, template_id);
+    if (used < 4) {
+        image[0] = 0;
+        return -39;
+    }
+
+    /* Reject non-JPEG/non-PNG bodies before passing bytes to SDL_image. */
+    if (!((image[0] == 0xff && image[1] == 0xd8 &&
+           image[2] == 0xff) ||
+          (image[0] == 0x89 && image[1] == 'P' &&
+           image[2] == 'N' && image[3] == 'G'))) {
+        image[0] = 0;
+        return -40;
+    }
+
+    *image_size = used;
+    return 0;
+}
