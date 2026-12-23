@@ -3,6 +3,7 @@
 #include <orbis/UserService.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #define SCREEN_W 1920
 #define SCREEN_H 1080
@@ -129,12 +130,85 @@ static int watchlist_count(void) {
 }
 
 static int selected_item_saved(void) {
-    return selected_nav < 3 && watchlist[selected_nav][selected_item] != 0;
+    return selected_nav < 3 && selected_item >= 0 && selected_item < 6 &&
+           watchlist[selected_nav][selected_item] != 0;
+}
+
+/* Store only the small native watchlist in SDL's per-app preference folder.
+   SDL resolves the platform-specific writable location; no hard-coded PS4
+   mount path is assumed. The versioned header rejects stale/corrupt files. */
+typedef struct {
+    char magic[8];
+    uint32_t version;
+    uint8_t items[3][6];
+} WatchlistFile;
+
+static int watchlist_file_path(char *path, size_t capacity, int temporary) {
+    char *directory = SDL_GetPrefPath("LunaPulse", "LunaPulse");
+    int written;
+    if (!directory) {
+        SDL_Log("LunaPulse: save directory unavailable: %s", SDL_GetError());
+        return 0;
+    }
+    written = snprintf(path, capacity, "%s%s", directory,
+                       temporary ? "watchlist.tmp" : "watchlist.dat");
+    SDL_free(directory);
+    return written > 0 && (size_t)written < capacity;
+}
+
+static void load_watchlist(void) {
+    char path[1024];
+    WatchlistFile file;
+    FILE *input;
+    if (!watchlist_file_path(path, sizeof(path), 0)) return;
+    input = fopen(path, "rb");
+    if (!input) return; /* First launch: an empty watchlist is expected. */
+    if (fread(&file, sizeof(file), 1, input) == 1 &&
+        memcmp(file.magic, "LUNAPLS1", 8) == 0 &&
+        file.version == 1) {
+        for (int section = 0; section < 3; ++section)
+            for (int item = 0; item < 6; ++item)
+                watchlist[section][item] = file.items[section][item] ? 1 : 0;
+    } else {
+        SDL_Log("LunaPulse: ignoring invalid or unsupported watchlist file");
+    }
+    fclose(input);
+}
+
+static void save_watchlist(void) {
+    char path[1024], temporary[1024];
+    WatchlistFile file = {{0}, 1, {{0}}};
+    FILE *output;
+    if (!watchlist_file_path(path, sizeof(path), 0) ||
+        !watchlist_file_path(temporary, sizeof(temporary), 1)) return;
+    memcpy(file.magic, "LUNAPLS1", 8);
+    for (int section = 0; section < 3; ++section)
+        for (int item = 0; item < 6; ++item)
+            file.items[section][item] = watchlist[section][item] ? 1 : 0;
+    output = fopen(temporary, "wb");
+    if (!output) {
+        SDL_Log("LunaPulse: cannot open watchlist save file");
+        return;
+    }
+    if (fwrite(&file, sizeof(file), 1, output) != 1 ||
+        fflush(output) != 0) {
+        SDL_Log("LunaPulse: watchlist write failed");
+        fclose(output);
+        remove(temporary);
+        return;
+    }
+    if (fclose(output) != 0 || rename(temporary, path) != 0) {
+        SDL_Log("LunaPulse: watchlist save could not be finalized");
+        remove(temporary);
+    }
 }
 
 static void toggle_selected_watchlist(void) {
-    if (selected_nav < 3)
-        watchlist[selected_nav][selected_item] = !watchlist[selected_nav][selected_item];
+    if (selected_nav < 3 && selected_item >= 0 && selected_item < 6) {
+        watchlist[selected_nav][selected_item] =
+            !watchlist[selected_nav][selected_item];
+        save_watchlist();
+    }
 }
 
 static void move_content(int direction) {
@@ -437,6 +511,7 @@ int main(int argc, char **argv) {
         return 4;
     }
 
+    load_watchlist();
     initialize_dualshock4();
 
     while (running) {

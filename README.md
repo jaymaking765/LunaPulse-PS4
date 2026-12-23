@@ -4,7 +4,7 @@ LunaPulse is being developed as a **native PS4 homebrew application** for jailbr
 
 ## Current status
 
-This is an early native application scaffold, not a finished anime application and not yet verified to launch reliably on PS4 hardware. The native executable currently draws a static SDL2 interface with basic sidebar navigation. The catalog, search, schedule, watchlist, profile editing, and playback are not yet implemented in the native app.
+This is an early native application scaffold, not a finished anime application and not yet verified to launch reliably on PS4 hardware. The native executable currently draws a static SDL2 interface with basic sidebar navigation. The catalog, search, live schedule, profile editing, and playback are not yet implemented in the native app. The current placeholder watchlist can be toggled from a detail panel and is saved locally through SDL's per-application preference directory; this has passed CI compilation but still needs confirmation on PS4 hardware.
 
 The old web directory is not part of the PS4 package and is not used as the application's runtime.
 
