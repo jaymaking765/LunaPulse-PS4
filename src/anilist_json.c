@@ -73,8 +73,9 @@ static int equal_string(const char *s, const JToken *t, const char *key) {
            memcmp(s + t->start, key, n) == 0;
 }
 static size_t object_get(const char *s, const JToken *t, size_t obj, const char *key) {
-    size_t i = obj + 1;
-    if (t[obj].type != J_OBJECT) return (size_t)-1;
+    size_t i;
+    if (obj == (size_t)-1 || t[obj].type != J_OBJECT) return (size_t)-1;
+    i = obj + 1;
     while (i < t[obj].next) {
         size_t value = i + 1;
         if (equal_string(s, &t[i], key)) return value;
