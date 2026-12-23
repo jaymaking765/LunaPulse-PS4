@@ -5,7 +5,7 @@
 
 #define LP_IMAGE_MAX_BYTES (8u * 1024u * 1024u)
 #define LP_IMAGE_MAX_DIMENSION 2048
-#define LP_IMAGE_MAX_PIXELS (3u * 1024u * 1024u)
+#define LP_IMAGE_MAX_PIXELS (3u * 512u * 1024u)
 #define LP_IMAGE_REQUIRED_CODECS (IMG_INIT_JPG | IMG_INIT_PNG)
 
 static int codecs_initialized;
