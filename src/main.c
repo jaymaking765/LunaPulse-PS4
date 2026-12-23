@@ -12,6 +12,8 @@ static const char *nav_labels[NAV_COUNT] = {
     "HOME", "BROWSE", "SCHEDULE", "COMMUNITY", "PROFILE"
 };
 static int selected_nav = 0;
+static int content_focus = 0;
+static int selected_item = 0;
 static int running = 1;
 static Uint32 last_move = 0;
 static int pad_handle = -1;
@@ -74,6 +76,33 @@ static void draw_text(SDL_Renderer *renderer, int x, int y,
     }
 }
 
+static void draw_outline(SDL_Renderer *renderer, int x, int y, int w, int h,
+                         Uint8 red, Uint8 green, Uint8 blue) {
+    SDL_Rect rect = { x, y, w, h };
+    SDL_SetRenderDrawColor(renderer, red, green, blue, 255);
+    SDL_RenderDrawRect(renderer, &rect);
+    rect.x++; rect.y++; rect.w -= 2; rect.h -= 2;
+    SDL_RenderDrawRect(renderer, &rect);
+}
+
+static int content_item_count(void) {
+    switch (selected_nav) {
+        case 0: return 5;
+        case 1: return 4;
+        case 2: return 6;
+        case 3: return 2;
+        default: return 1;
+    }
+}
+
+static void move_content(int direction) {
+    Uint32 now = SDL_GetTicks();
+    if (now - last_move < 150) return;
+    last_move = now;
+    int count = content_item_count();
+    selected_item = (selected_item + direction + count) % count;
+}
+
 static void draw_ui(SDL_Renderer *renderer) {
     fill(renderer, 0, 0, SCREEN_W, SCREEN_H, 11, 13, 18);
     fill(renderer, 0, 0, 286, SCREEN_H, 14, 17, 24);
@@ -114,6 +143,8 @@ static void draw_ui(SDL_Renderer *renderer) {
                  i == 0 ? 0 : 30, i == 0 ? 168 : 47, i == 0 ? 255 : 64);
             draw_text(renderer, x + 20, 720, "ANIME PICK", 2, 220, 230, 243);
             draw_text(renderer, x + 20, 950, "OPEN DETAILS", 1, 0, 168, 255);
+            if (content_focus && selected_item == i)
+                draw_outline(renderer, x - 3, 672, 266, 321, 0, 168, 255);
         }
     } else if (selected_nav == 1) {
         draw_text(renderer, 350, 150, "EXPLORE ANIME", 4, 245, 247, 252);
@@ -126,6 +157,8 @@ static void draw_ui(SDL_Renderer *renderer) {
             draw_text(renderer, x + 24, 455, "DISCOVER", 2, 0, 168, 255);
             draw_text(renderer, x + 24, 535, "ANIME COLLECTION", 2, 235, 240, 248);
             draw_text(renderer, x + 24, 820, "NATIVE CATALOG IN DEVELOPMENT", 1, 145, 160, 180);
+            if (content_focus && selected_item == i)
+                draw_outline(renderer, x - 3, 407, 356, 476, 0, 168, 255);
         }
     } else if (selected_nav == 2) {
         draw_text(renderer, 350, 150, "WEEKLY AIR SCHEDULE", 4, 245, 247, 252);
@@ -136,6 +169,8 @@ static void draw_ui(SDL_Renderer *renderer) {
             draw_text(renderer, 385, y + 24, "DAY", 2, 0, 168, 255);
             draw_text(renderer, 560, y + 24, "AIRING INFORMATION", 2, 225, 232, 242);
             draw_text(renderer, 1500, y + 24, "ANI LIST", 1, 130, 148, 170);
+            if (content_focus && selected_item == i)
+                draw_outline(renderer, 347, y - 3, 1516, 98, 0, 168, 255);
         }
     } else if (selected_nav == 3) {
         draw_text(renderer, 350, 150, "COMMUNITY HUB", 4, 245, 247, 252);
@@ -145,9 +180,13 @@ static void draw_ui(SDL_Renderer *renderer) {
         draw_text(renderer, 395, 345, "YOUR CORNER OF THE UNIVERSE", 2, 0, 168, 255);
         draw_text(renderer, 395, 430, "LOCAL WATCHLIST", 3, 235, 240, 248);
         draw_text(renderer, 395, 510, "SAVED TITLES WILL APPEAR HERE", 1, 145, 160, 180);
+        if (content_focus && selected_item == 0)
+            draw_outline(renderer, 347, 282, 736, 526, 0, 168, 255);
         draw_text(renderer, 1155, 345, "DISCOVER TOGETHER", 2, 0, 168, 255);
         draw_text(renderer, 1155, 430, "COMMUNITY FEATURES", 3, 235, 240, 248);
         draw_text(renderer, 1155, 510, "POSTING IS NOT CONNECTED YET", 1, 145, 160, 180);
+        if (content_focus && selected_item == 1)
+            draw_outline(renderer, 1107, 282, 756, 526, 0, 168, 255);
     } else {
         draw_text(renderer, 350, 150, "YOUR PROFILE", 4, 245, 247, 252);
         draw_text(renderer, 350, 220, "PERSONAL SPACE ON THIS DEVICE", 2, 0, 168, 255);
@@ -159,7 +198,11 @@ static void draw_ui(SDL_Renderer *renderer) {
         draw_text(renderer, 350, 590, "MY WATCHLIST", 3, 244, 247, 252);
         fill(renderer, 350, 650, 1510, 270, 20, 29, 43);
         draw_text(renderer, 395, 710, "YOUR SAVED ANIME WILL APPEAR HERE", 2, 145, 160, 180);
+        if (content_focus)
+            draw_outline(renderer, 347, 647, 1516, 276, 0, 168, 255);
     }
+    if (content_focus)
+        draw_text(renderer, 350, 995, "CONTENT SELECTED - CIRCLE TO RETURN", 1, 0, 168, 255);
     fill(renderer, 350, 1020, 1510, 2, 36, 45, 59);
     draw_text(renderer, 350, 1040, "ARROWS NAVIGATE    CROSS SELECT    OPTIONS EXIT",
               1, 125, 141, 161);
@@ -215,22 +258,35 @@ static void handle_dualshock4(void) {
 
     /* The sidebar is vertical: map D-pad up/down and the left stick's
        vertical axis only. Left/right must not change the selected row. */
-    if (pressed & ORBIS_PAD_BUTTON_UP)
-        direction = -1;
-    else if (pressed & ORBIS_PAD_BUTTON_DOWN)
-        direction = 1;
-    else if (state.leftStick.y < 72)
-        direction = -1;
-    else if (state.leftStick.y > 184)
-        direction = 1;
+    if (content_focus) {
+        if (selected_nav == 0 || selected_nav == 1) {
+            if (pressed & ORBIS_PAD_BUTTON_LEFT) direction = -1;
+            else if (pressed & ORBIS_PAD_BUTTON_RIGHT) direction = 1;
+        } else {
+            if (pressed & ORBIS_PAD_BUTTON_UP) direction = -1;
+            else if (pressed & ORBIS_PAD_BUTTON_DOWN) direction = 1;
+        }
+        if (direction != 0) move_content(direction);
+    } else {
+        if (pressed & ORBIS_PAD_BUTTON_UP) direction = -1;
+        else if (pressed & ORBIS_PAD_BUTTON_DOWN) direction = 1;
+        else if (state.leftStick.y < 72) direction = -1;
+        else if (state.leftStick.y > 184) direction = 1;
+        if (direction != 0) move_nav(direction);
+    }
 
-    if (direction != 0)
-        move_nav(direction);
-
-    if (pressed & ORBIS_PAD_BUTTON_CROSS)
-        SDL_Log("Selected section: %s", nav_labels[selected_nav]);
-    if (pressed & ORBIS_PAD_BUTTON_CIRCLE)
-        selected_nav = 0;
+    if (pressed & ORBIS_PAD_BUTTON_CROSS) {
+        if (!content_focus) {
+            content_focus = 1;
+            selected_item = 0;
+        } else {
+            SDL_Log("Activated item %d in %s", selected_item + 1, nav_labels[selected_nav]);
+        }
+    }
+    if (pressed & ORBIS_PAD_BUTTON_CIRCLE) {
+        if (content_focus) content_focus = 0;
+        else { selected_nav = 0; selected_item = 0; }
+    }
     if (pressed & ORBIS_PAD_BUTTON_OPTIONS)
         running = 0;
 }
@@ -243,12 +299,26 @@ static void handle_events(void) {
             switch (event.key.keysym.sym) {
                 case SDLK_ESCAPE: running = 0; break;
                 case SDLK_LEFT:
-                case SDLK_UP: move_nav(-1); break;
                 case SDLK_RIGHT:
-                case SDLK_DOWN: move_nav(1); break;
+                    if (content_focus && (selected_nav == 0 || selected_nav == 1))
+                        move_content(event.key.keysym.sym == SDLK_LEFT ? -1 : 1);
+                    else if (!content_focus)
+                        move_nav(event.key.keysym.sym == SDLK_LEFT ? -1 : 1);
+                    break;
+                case SDLK_UP:
+                case SDLK_DOWN:
+                    if (content_focus && selected_nav >= 2)
+                        move_content(event.key.keysym.sym == SDLK_UP ? -1 : 1);
+                    else if (!content_focus)
+                        move_nav(event.key.keysym.sym == SDLK_UP ? -1 : 1);
+                    break;
                 case SDLK_RETURN:
                 case SDLK_SPACE:
-                    SDL_Log("Selected section: %s", nav_labels[selected_nav]);
+                    if (!content_focus) { content_focus = 1; selected_item = 0; }
+                    else SDL_Log("Activated item %d in %s", selected_item + 1, nav_labels[selected_nav]);
+                    break;
+                case SDLK_BACKSPACE:
+                    content_focus = 0;
                     break;
                 default: break;
             }
