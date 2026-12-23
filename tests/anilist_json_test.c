@@ -7,7 +7,7 @@ int main(void) {
  assert(anilist_parse_trending(json,strlen(json),out,6,&count)==0);
  assert(count==2 && out[0].id==101 && out[0].episodes==12 && out[0].average_score==87);
  assert(strcmp(out[0].romaji,"A & B")==0 && strcmp(out[0].cover_url,"https://img.test/a.jpg")==0);
- assert(out[1].id==102 && out[1].episodes==0 && out[1].english[0]=='\\0');
+ assert(out[1].id==102 && out[1].episodes==0 && out[1].english[0]=='\0');
  assert(anilist_parse_trending("{broken",7,out,6,&count)<0);
  return 0;
 }

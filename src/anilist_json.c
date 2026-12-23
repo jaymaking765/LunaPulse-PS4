@@ -91,26 +91,35 @@ static int copy_string(const char *s, const JToken *t, size_t idx, char *dst, si
         unsigned char c=(unsigned char)s[a++];
         if (c=='\\' && a<b) {
             c=(unsigned char)s[a++];
-            if (c=='u') { if (a+4>b) break; a+=4; c='?'; }
+            if (c=='u') {
+                unsigned value=0;
+                if (a+4>b) break;
+                for (int k=0;k<4;k++) {
+                    unsigned char h=(unsigned char)s[a++];
+                    value=(value<<4)+(h>='0'&&h<='9'?h-'0':
+                        h>='a'&&h<='f'?h-'a'+10:h-'A'+10);
+                }
+                c=value<=0x7f?(unsigned char)value:'?';
+            }
             else if(c=='n') c='\n'; else if(c=='r') c='\r'; else if(c=='t') c='\t';
             else if(c=='b') c=' '; else if(c=='f') c=' ';
         }
         dst[o++]=(char)c;
     }
-    dst[o]='\\0'; n=o; return n ? 0 : -1;
+    dst[o]='\0'; n=o; return n ? 0 : -1;
 }
 static int number_value(const char *s, const JToken *t, size_t idx, int *out) {
     char buf[32], *end; size_t n;
     if (idx==(size_t)-1 || t[idx].type!=J_PRIMITIVE) return -1;
     n=t[idx].end-t[idx].start; if(!n || n>=sizeof(buf)) return -1;
-    memcpy(buf,s+t[idx].start,n); buf[n]='\\0';
+    memcpy(buf,s+t[idx].start,n); buf[n]='\0';
     if (!strcmp(buf,"null")) return -1;
     errno=0; long v=strtol(buf,&end,10);
     if(errno || *end || v<0 || v>1000000) return -1;
     *out=(int)v; return 0;
 }
 static void get_text(const char *s,const JToken *t,size_t obj,const char *key,char *dst,size_t cap) {
-    size_t v=object_get(s,t,obj,key); if(copy_string(s,t,v,dst,cap)) dst[0]='\\0';
+    size_t v=object_get(s,t,obj,key); if(copy_string(s,t,v,dst,cap)) dst[0]='\0';
 }
 int anilist_parse_trending(const char *json, size_t length, AnilistMedia *items,
                            size_t capacity, size_t *count) {
