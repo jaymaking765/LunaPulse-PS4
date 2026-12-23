@@ -45,16 +45,23 @@ static int initialize_http(void)
     if (sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_SSL) < 0)
         return -3;
 
+    /* Do not continue with pool creation if the network subsystem itself
+       failed to initialize. The previous code overwrote this result with the
+       pool ID, masking a failed sceNetInit call. */
     result = sceNetInit();
     if (result < 0) return -4;
 
     net_pool_id = sceNetPoolCreate("LunaPulseNet", NET_POOL_BYTES, 0);
-    if (net_pool_id < 0) return -5;
+    if (net_pool_id < 0) {
+        sceNetTerm();
+        return -5;
+    }
 
     ssl_context_id = sceSslInit(SSL_POOL_BYTES);
     if (ssl_context_id < 0) {
         sceNetPoolDestroy(net_pool_id);
         net_pool_id = -1;
+        sceNetTerm();
         return -6;
     }
 
@@ -64,6 +71,7 @@ static int initialize_http(void)
         sceNetPoolDestroy(net_pool_id);
         ssl_context_id = -1;
         net_pool_id = -1;
+        sceNetTerm();
         return -7;
     }
     return 0;
