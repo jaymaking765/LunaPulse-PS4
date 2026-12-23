@@ -17,9 +17,9 @@ OBJ_DIR     := $(BUILD_DIR)/obj
 STAGE_DIR   := $(BUILD_DIR)/stage
 SYS_DIR     := $(STAGE_DIR)/sce_sys
 MAIN_SOURCE := src/main.c
-API_SOURCE  := src/anilist.c src/anilist_json.c src/image_cache.c
+API_SOURCE  := src/anilist.c src/anilist_json.c src/image_cache.c src/font_renderer.c
 MAIN_OBJECT := $(OBJ_DIR)/main.o
-API_OBJECTS := $(OBJ_DIR)/anilist.o $(OBJ_DIR)/anilist_json.o $(OBJ_DIR)/image_cache.o
+API_OBJECTS := $(OBJ_DIR)/anilist.o $(OBJ_DIR)/anilist_json.o $(OBJ_DIR)/image_cache.o $(OBJ_DIR)/font_renderer.o
 ELF         := $(BUILD_DIR)/$(APP_NAME).elf
 OELF        := $(BUILD_DIR)/$(APP_NAME).oelf
 EBOOT       := $(STAGE_DIR)/eboot.bin
@@ -63,6 +63,9 @@ $(OBJ_DIR)/anilist_json.o: src/anilist_json.c src/anilist_json.h | $(OBJ_DIR) ch
 $(OBJ_DIR)/image_cache.o: src/image_cache.c src/image_cache.h | $(OBJ_DIR) check-tools
 	$(CC) $(CFLAGS) -c "$<" -o "$@"
 
+$(OBJ_DIR)/font_renderer.o: src/font_renderer.c src/font_renderer.h src/third_party/stb_truetype.h | $(OBJ_DIR) check-tools
+	$(CC) $(CFLAGS) -c "$<" -o "$@"
+
 $(ELF): $(MAIN_OBJECT) $(API_OBJECTS) | $(BUILD_DIR)
 	$(LD) $(MAIN_OBJECT) $(API_OBJECTS) -o "$@" $(LDFLAGS)
 
@@ -87,7 +90,8 @@ $(PARAM_SFO): | check-tools
 stage-assets: $(EBOOT) $(PARAM_SFO)
 	@test -f sce_sys/icon0.png || { echo "Missing sce_sys/icon0.png"; exit 1; }
 	@test -f sce_sys/pic0.png || { echo "Missing sce_sys/pic0.png"; exit 1; }
-	@mkdir -p "$(STAGE_DIR)/sce_module"
+	@mkdir -p "$(STAGE_DIR)/sce_module" "$(STAGE_DIR)/assets/fonts"
+	@cp assets/fonts/InterVariable.ttf "$(STAGE_DIR)/assets/fonts/InterVariable.ttf"
 	@cp sce_sys/icon0.png sce_sys/pic0.png "$(SYS_DIR)/"
 	@python3 scripts/prepare_assets.py "$(STAGE_DIR)"
 	@for module in libc.prx libSceFios2.prx; do \
