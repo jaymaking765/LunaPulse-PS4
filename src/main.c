@@ -42,9 +42,10 @@ typedef struct {
     SDL_Texture *texture;
 } CoverSlot;
 static CoverSlot cover_slots[ANILIST_RESULT_CAP + 1];
-static Uint32 last_move = 0;
 static int pad_handle = -1;
 static uint32_t previous_pad_buttons = 0;
+static int repeated_direction = 0;
+static Uint32 direction_repeat_at = 0;
 
 static void fill(SDL_Renderer *renderer, int x, int y, int w, int h,
                  Uint8 red, Uint8 green, Uint8 blue) {
@@ -381,11 +382,30 @@ static void request_anilist_refresh(void) {
 }
 
 static void move_content(int direction) {
-    Uint32 now = SDL_GetTicks();
-    if (now - last_move < 150) return;
-    last_move = now;
     int count = content_item_count();
+    if (count <= 0 || direction == 0) return;
     selected_item = (selected_item + direction + count) % count;
+}
+
+/* Repeat held D-pad/stick directions at a controlled rate. The first move is
+   immediate, then repeats after a short delay; neutral input resets the gate. */
+static int direction_repeat(int direction) {
+    Uint32 now = SDL_GetTicks();
+    if (direction == 0) {
+        repeated_direction = 0;
+        direction_repeat_at = 0;
+        return 0;
+    }
+    if (direction != repeated_direction) {
+        repeated_direction = direction;
+        direction_repeat_at = now + 260;
+        return direction;
+    }
+    if ((int32_t)(now - direction_repeat_at) >= 0) {
+        direction_repeat_at = now + 135;
+        return direction;
+    }
+    return 0;
 }
 
 static void rounded_fill(SDL_Renderer *r, int x, int y, int w, int h,
@@ -659,14 +679,12 @@ static void draw_ui(SDL_Renderer *renderer) {
 
     /* Controller legend at the bottom edge, as in the supplied concept. */
     fill(renderer, 0, 1078, SCREEN_W, 2, 34, 41, 50);
-    draw_text(renderer, 20, 1054, "X SELECT    O BACK    TRIANGLE SEARCH    L1 R1 SWITCH TAB",
+    draw_text(renderer, 20, 1054, "X SELECT    O BACK    SQUARE WATCHLIST    L1/R1 OR L2/R2 SWITCH TAB",
               1, 174, 185, 199);
 }
 
 static void move_nav(int direction) {
-    Uint32 now = SDL_GetTicks();
-    if (now - last_move < 180) return;
-    last_move = now;
+    if (direction == 0) return;
     selected_nav = (selected_nav + direction + NAV_COUNT) % NAV_COUNT;
     content_focus = 0;
     detail_open = 0;
@@ -705,42 +723,65 @@ static void handle_dualshock4(void) {
     OrbisPadData state;
     uint32_t pressed;
     int direction = 0;
+    int horizontal_axis = 0;
+    int vertical_axis = 0;
 
-    /* scePadRead returns the number of samples read; zero means no
-       fresh sample is available, so do not use an uninitialized state. */
-    if (pad_handle < 0 || scePadRead(pad_handle, &state, 1) <= 0)
+    /* Read the complete native Orbis pad sample so D-pad, both sticks,
+       triggers, shoulders, face buttons and touchpad are available. */
+    if (pad_handle < 0 || scePadReadState(pad_handle, &state) < 0)
         return;
 
     pressed = state.buttons & ~previous_pad_buttons;
     previous_pad_buttons = state.buttons;
 
-    /* Shoulder buttons are the primary horizontal tab switch controls. */
-    if (!detail_open && (pressed & ORBIS_PAD_BUTTON_L1)) {
+    /* L1/R1 and L2/R2 are both accepted as tab-switch alternatives. */
+    if (!detail_open &&
+        (pressed & (ORBIS_PAD_BUTTON_L1 | ORBIS_PAD_BUTTON_L2))) {
         move_nav(-1);
-    } else if (!detail_open && (pressed & ORBIS_PAD_BUTTON_R1)) {
+        repeated_direction = 0;
+    } else if (!detail_open &&
+               (pressed & (ORBIS_PAD_BUTTON_R1 | ORBIS_PAD_BUTTON_R2))) {
         move_nav(1);
+        repeated_direction = 0;
     }
 
-    /* The sidebar is vertical: map D-pad up/down and the left stick's
-       vertical axis only. Left/right must not change the selected row. */
-    if (content_focus && !detail_open) {
-        if (selected_nav == 0 || selected_nav == 1) {
-            if (pressed & ORBIS_PAD_BUTTON_LEFT) direction = -1;
-            else if (pressed & ORBIS_PAD_BUTTON_RIGHT) direction = 1;
-        } else {
-            if (pressed & ORBIS_PAD_BUTTON_UP) direction = -1;
-            else if (pressed & ORBIS_PAD_BUTTON_DOWN) direction = 1;
-        }
-        if (direction != 0) move_content(direction);
+    /* D-pad and left-stick navigation share the same repeat behavior.
+       Home/Browse use horizontal poster movement while focused; the other
+       views use vertical list movement. In the header, left/right changes tabs. */
+    if (content_focus && !detail_open &&
+        (selected_nav == 0 || selected_nav == 1)) {
+        if (state.leftStick.x < 72) horizontal_axis = -1;
+        else if (state.leftStick.x > 184) horizontal_axis = 1;
+        if (state.buttons & ORBIS_PAD_BUTTON_LEFT) direction = -1;
+        else if (state.buttons & ORBIS_PAD_BUTTON_RIGHT) direction = 1;
+        else direction = horizontal_axis;
+        direction = direction_repeat(direction);
+        if (direction) move_content(direction);
+    } else if (content_focus && !detail_open) {
+        if (state.leftStick.y < 72) vertical_axis = -1;
+        else if (state.leftStick.y > 184) vertical_axis = 1;
+        if (state.buttons & ORBIS_PAD_BUTTON_UP) direction = -1;
+        else if (state.buttons & ORBIS_PAD_BUTTON_DOWN) direction = 1;
+        else direction = vertical_axis;
+        direction = direction_repeat(direction);
+        if (direction) move_content(direction);
+    } else if (!detail_open) {
+        if (state.leftStick.x < 72) horizontal_axis = -1;
+        else if (state.leftStick.x > 184) horizontal_axis = 1;
+        if (state.buttons & ORBIS_PAD_BUTTON_LEFT) direction = -1;
+        else if (state.buttons & ORBIS_PAD_BUTTON_RIGHT) direction = 1;
+        else direction = horizontal_axis;
+        direction = direction_repeat(direction);
+        if (direction) move_nav(direction);
     } else {
-        if (pressed & ORBIS_PAD_BUTTON_UP) direction = -1;
-        else if (pressed & ORBIS_PAD_BUTTON_DOWN) direction = 1;
-        else if (state.leftStick.y < 72) direction = -1;
-        else if (state.leftStick.y > 184) direction = 1;
-        if (direction != 0) move_nav(direction);
+        direction_repeat(0);
     }
 
-    if (pressed & ORBIS_PAD_BUTTON_TRIANGLE) request_anilist_refresh();
+    /* Triangle or touchpad refreshes AniList. Square saves the focused item.
+       Cross selects/opens; Circle backs out. Options opens the selected item
+       details instead of unexpectedly terminating the whole application. */
+    if (pressed & (ORBIS_PAD_BUTTON_TRIANGLE | ORBIS_PAD_BUTTON_TOUCH_PAD))
+        request_anilist_refresh();
 
     if (pressed & ORBIS_PAD_BUTTON_CROSS) {
         if (detail_open) {
@@ -752,15 +793,34 @@ static void handle_dualshock4(void) {
             detail_open = 1;
         }
     }
+    if (pressed & ORBIS_PAD_BUTTON_SQUARE) {
+        if (content_focus && !detail_open)
+            toggle_selected_watchlist();
+    }
     if (pressed & ORBIS_PAD_BUTTON_CIRCLE) {
         if (detail_open) detail_open = 0;
         else if (content_focus) content_focus = 0;
         else { selected_nav = 0; selected_item = 0; }
     }
-    if (pressed & ORBIS_PAD_BUTTON_OPTIONS)
-        running = 0;
+    if (pressed & ORBIS_PAD_BUTTON_OPTIONS) {
+        detail_open = 0;
+        content_focus = 0;
+        selected_nav = 4;
+        selected_item = 0;
+    }
+    if (pressed & ORBIS_PAD_BUTTON_L3) {
+        detail_open = 0;
+        content_focus = 0;
+        selected_nav = 0;
+        selected_item = 0;
+    }
+    if (pressed & ORBIS_PAD_BUTTON_R3) {
+        detail_open = 0;
+        content_focus = 0;
+        selected_nav = 4;
+        selected_item = 0;
+    }
 }
-
 static void handle_events(void) {
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
