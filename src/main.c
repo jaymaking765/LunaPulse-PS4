@@ -14,6 +14,7 @@ static const char *nav_labels[NAV_COUNT] = {
 static int selected_nav = 0;
 static int content_focus = 0;
 static int selected_item = 0;
+static int detail_open = 0;
 static int running = 1;
 static Uint32 last_move = 0;
 static int pad_handle = -1;
@@ -201,8 +202,20 @@ static void draw_ui(SDL_Renderer *renderer) {
         if (content_focus)
             draw_outline(renderer, 347, 647, 1516, 276, 0, 168, 255);
     }
-    if (content_focus)
-        draw_text(renderer, 350, 995, "CONTENT SELECTED - CIRCLE TO RETURN", 1, 0, 168, 255);
+    if (detail_open) {
+        fill(renderer, 310, 115, 1590, 890, 14, 19, 29);
+        fill(renderer, 310, 115, 7, 890, 0, 168, 255);
+        draw_text(renderer, 370, 175, "TITLE DETAILS", 3, 0, 168, 255);
+        draw_text(renderer, 370, 275, "ANIME INFORMATION", 3, 245, 247, 252);
+        draw_text(renderer, 370, 365, "TITLE DATA WILL LOAD HERE", 2, 165, 177, 195);
+        draw_text(renderer, 370, 470, "SYNOPSIS", 2, 0, 168, 255);
+        draw_text(renderer, 370, 530, "DESCRIPTION NOT CONNECTED YET", 2, 165, 177, 195);
+        fill(renderer, 370, 680, 280, 72, 0, 105, 175);
+        draw_text(renderer, 405, 707, "ADD TO WATCHLIST", 2, 245, 249, 255);
+        draw_text(renderer, 370, 920, "CIRCLE BACK", 2, 0, 168, 255);
+    } else if (content_focus) {
+        draw_text(renderer, 350, 995, "CONTENT SELECTED - CROSS OPEN DETAILS", 1, 0, 168, 255);
+    }
     fill(renderer, 350, 1020, 1510, 2, 36, 45, 59);
     draw_text(renderer, 350, 1040, "ARROWS NAVIGATE    CROSS SELECT    OPTIONS EXIT",
               1, 125, 141, 161);
@@ -213,6 +226,9 @@ static void move_nav(int direction) {
     if (now - last_move < 180) return;
     last_move = now;
     selected_nav = (selected_nav + direction + NAV_COUNT) % NAV_COUNT;
+    content_focus = 0;
+    detail_open = 0;
+    selected_item = 0;
 }
 
 static void initialize_dualshock4(void) {
@@ -276,15 +292,18 @@ static void handle_dualshock4(void) {
     }
 
     if (pressed & ORBIS_PAD_BUTTON_CROSS) {
-        if (!content_focus) {
+        if (detail_open) {
+            SDL_Log("Watchlist action is not connected yet");
+        } else if (!content_focus) {
             content_focus = 1;
             selected_item = 0;
         } else {
-            SDL_Log("Activated item %d in %s", selected_item + 1, nav_labels[selected_nav]);
+            detail_open = 1;
         }
     }
     if (pressed & ORBIS_PAD_BUTTON_CIRCLE) {
-        if (content_focus) content_focus = 0;
+        if (detail_open) detail_open = 0;
+        else if (content_focus) content_focus = 0;
         else { selected_nav = 0; selected_item = 0; }
     }
     if (pressed & ORBIS_PAD_BUTTON_OPTIONS)
@@ -314,11 +333,13 @@ static void handle_events(void) {
                     break;
                 case SDLK_RETURN:
                 case SDLK_SPACE:
-                    if (!content_focus) { content_focus = 1; selected_item = 0; }
-                    else SDL_Log("Activated item %d in %s", selected_item + 1, nav_labels[selected_nav]);
+                    if (detail_open) SDL_Log("Watchlist action is not connected yet");
+                    else if (!content_focus) { content_focus = 1; selected_item = 0; }
+                    else detail_open = 1;
                     break;
                 case SDLK_BACKSPACE:
-                    content_focus = 0;
+                    if (detail_open) detail_open = 0;
+                    else content_focus = 0;
                     break;
                 default: break;
             }
