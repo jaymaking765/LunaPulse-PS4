@@ -1,4 +1,6 @@
 #include <SDL.h>
+#include <orbis/Pad.h>
+#include <orbis/UserService.h>
 #include <stdint.h>
 #include <stdio.h>
 
@@ -12,6 +14,8 @@ static const char *nav_labels[NAV_COUNT] = {
 static int selected_nav = 0;
 static int running = 1;
 static Uint32 last_move = 0;
+static int pad_handle = -1;
+static uint32_t previous_pad_buttons = 0;
 
 static void fill(SDL_Renderer *renderer, int x, int y, int w, int h,
                  Uint8 red, Uint8 green, Uint8 blue) {
@@ -121,6 +125,65 @@ static void move_nav(int direction) {
     selected_nav = (selected_nav + direction + NAV_COUNT) % NAV_COUNT;
 }
 
+static void initialize_dualshock4(void) {
+    OrbisUserServiceInitializeParams params = { ORBIS_KERNEL_PRIO_FIFO_LOWEST };
+    int32_t user_id = ORBIS_USER_SERVICE_USER_ID_INVALID;
+
+    /* Controller support is optional: keep keyboard navigation available if
+       the user service or controller cannot be opened. */
+    if (sceUserServiceInitialize(&params) < 0) {
+        SDL_Log("LunaPulse: user service unavailable; using keyboard input");
+        return;
+    }
+    if (sceUserServiceGetInitialUser(&user_id) < 0 || user_id < 0) {
+        SDL_Log("LunaPulse: no active PS4 user; using keyboard input");
+        return;
+    }
+    if (scePadInit() < 0) {
+        SDL_Log("LunaPulse: DualShock 4 service unavailable; using keyboard input");
+        return;
+    }
+
+    pad_handle = scePadOpen(user_id, ORBIS_PAD_PORT_TYPE_STANDARD, 0, NULL);
+    if (pad_handle < 0) {
+        SDL_Log("LunaPulse: no DualShock 4 found; using keyboard input");
+        pad_handle = -1;
+        return;
+    }
+    SDL_Log("LunaPulse: DualShock 4 connected");
+}
+
+static void handle_dualshock4(void) {
+    OrbisPadData state;
+    uint32_t pressed;
+    int direction = 0;
+
+    if (pad_handle < 0 || scePadReadState(pad_handle, &state) < 0)
+        return;
+
+    pressed = state.buttons & ~previous_pad_buttons;
+    previous_pad_buttons = state.buttons;
+
+    if (pressed & (ORBIS_PAD_BUTTON_LEFT | ORBIS_PAD_BUTTON_UP))
+        direction = -1;
+    else if (pressed & (ORBIS_PAD_BUTTON_RIGHT | ORBIS_PAD_BUTTON_DOWN))
+        direction = 1;
+    else if (state.leftStick.x < 72 || state.leftStick.y < 72)
+        direction = -1;
+    else if (state.leftStick.x > 184 || state.leftStick.y > 184)
+        direction = 1;
+
+    if (direction != 0)
+        move_nav(direction);
+
+    if (pressed & ORBIS_PAD_BUTTON_CROSS)
+        SDL_Log("Selected section: %s", nav_labels[selected_nav]);
+    if (pressed & ORBIS_PAD_BUTTON_CIRCLE)
+        selected_nav = 0;
+    if (pressed & ORBIS_PAD_BUTTON_OPTIONS)
+        running = 0;
+}
+
 static void handle_events(void) {
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
@@ -184,8 +247,11 @@ int main(int argc, char **argv) {
         return 4;
     }
 
+    initialize_dualshock4();
+
     while (running) {
         handle_events();
+        handle_dualshock4();
         draw_ui(renderer);
         /* OpenOrbis SDL2 sample presents surface-renderer output this way. */
         if (SDL_UpdateWindowSurface(window) != 0) {
@@ -195,6 +261,8 @@ int main(int argc, char **argv) {
         SDL_Delay(33);
     }
 
+    if (pad_handle >= 0)
+        scePadClose(pad_handle);
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
     SDL_Quit();
