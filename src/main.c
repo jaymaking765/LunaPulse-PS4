@@ -309,11 +309,11 @@ static void draw_ui(SDL_Renderer *renderer) {
         "CHAINSAW MAN","DRAGON BALL","BLACK CLOVER","TOKYO REVENGERS",
         "BLUE LOCK","RE ZERO"
     };
-    fill(renderer, 0, 0, SCREEN_W, SCREEN_H, 5, 7, 11);
+    fill(renderer, 0, 0, SCREEN_W, SCREEN_H, 11, 13, 18);
 
     /* Top navigation bar: reference uses a single horizontal strip. */
-    fill(renderer, 0, 0, SCREEN_W, 82, 3, 5, 9);
-    fill(renderer, 0, 80, SCREEN_W, 2, 18, 25, 35);
+    fill(renderer, 0, 0, SCREEN_W, 82, 11, 13, 18);
+    fill(renderer, 0, 80, SCREEN_W, 2, 20, 24, 33);
     fill(renderer, 45, 30, 7, 27, 0, 151, 255);
     fill(renderer, 53, 24, 7, 37, 0, 168, 255);
     fill(renderer, 61, 28, 7, 28, 0, 105, 215);
@@ -332,16 +332,16 @@ static void draw_ui(SDL_Renderer *renderer) {
     draw_text(renderer, 1065, 37, "O", 3, 220, 228, 239);
     draw_text(renderer, 1120, 37, "!", 3, 220, 228, 239);
     fill(renderer, 1170, 24, 42, 42, 20, 48, 77);
-    draw_outline(renderer, 1168, 22, 46, 46, 0, 145, 255);
+    draw_outline(renderer, 1168, 22, 46, 46, 0, 168, 255);
     draw_text(renderer, 1182, 37, "A", 2, 240, 245, 255);
 
     if (selected_nav == 0) {
         /* Wide cinematic hero. */
-        fill(renderer, 0, 82, SCREEN_W, 310, 8, 13, 23);
-        fill(renderer, 560, 82, 720, 310, 11, 23, 43);
-        fill(renderer, 870, 82, 420, 310, 8, 34, 73);
-        fill(renderer, 1280, 82, 420, 310, 5, 18, 38);
-        fill(renderer, 0, 350, SCREEN_W, 42, 5, 7, 11);
+        fill(renderer, 0, 82, SCREEN_W, 310, 11, 13, 18);
+        fill(renderer, 560, 82, 720, 310, 11, 13, 18);
+        fill(renderer, 870, 82, 420, 310, 11, 13, 18);
+        fill(renderer, 1280, 82, 420, 310, 11, 13, 18);
+        fill(renderer, 0, 350, SCREEN_W, 42, 11, 13, 18);
         draw_text(renderer, 88, 116, "#1 IN ACTION", 1, 45, 151, 255);
         draw_text(renderer, 88, 151, "SOLO LEVELING", 5, 245, 247, 252);
         draw_text(renderer, 88, 202, "S1 - E1   IM USED TO IT", 2, 225, 231, 241);
@@ -476,7 +476,7 @@ static void draw_ui(SDL_Renderer *renderer) {
     if (detail_open) {
         fill(renderer, 270, 110, 1380, 820, 8, 11, 17);
         draw_outline(renderer, 270, 110, 1380, 820, 0, 139, 255);
-        draw_text(renderer, 320, 165, "TITLE DETAILS", 3, 0, 153, 255);
+        draw_text(renderer, 320, 165, "TITLE DETAILS", 3, 0, 168, 255);
         draw_text(renderer, 320, 245, selected_item_title(), 3, 244, 247, 252);
         draw_text(renderer, 320, 315, "ANIME INFORMATION", 2, 174, 187, 204);
         draw_text(renderer, 320, 390, "SYNOPSIS", 2, 0, 153, 255);
