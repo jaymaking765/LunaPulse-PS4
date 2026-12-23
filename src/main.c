@@ -323,7 +323,7 @@ static void draw_ui(SDL_Renderer *renderer) {
         draw_text(renderer, 350, 220, "BROWSE YOUR NEXT FAVORITE", 2, 0, 168, 255);
         fill(renderer, 350, 285, 1510, 82, 20, 29, 43);
         draw_text(renderer, 385, 320, "SEARCH AND ANIME FILTERS", 2, 210, 220, 235);
-        SDL_LockMutex(anilist_mutex);
+        if (anilist_mutex) SDL_LockMutex(anilist_mutex);
         for (int i = 0; i < 4; ++i) {
             int x = 350 + i * 385;
             fill(renderer, x, 410, 350, 470, 20, 29, 43);
@@ -354,7 +354,7 @@ static void draw_ui(SDL_Renderer *renderer) {
             draw_text(renderer, 350, 910, "LIVE TRENDING DATA LOADED", 2, 0, 190, 145);
         else
             draw_text(renderer, 350, 910, "PRESS TRIANGLE TO LOAD LIVE TRENDING ANIME", 2, 145, 160, 180);
-        SDL_UnlockMutex(anilist_mutex);
+        if (anilist_mutex) SDL_UnlockMutex(anilist_mutex);
     } else if (selected_nav == 2) {
         draw_text(renderer, 350, 150, "WEEKLY AIR SCHEDULE", 4, 245, 247, 252);
         draw_text(renderer, 350, 220, "UPCOMING EPISODES", 2, 0, 168, 255);
@@ -614,7 +614,9 @@ int main(int argc, char **argv) {
 
     if (pad_handle >= 0)
         scePadClose(pad_handle);
-    if (anilist_mutex) SDL_DestroyMutex(anilist_mutex);
+    /* The detached fetch worker may still be completing a network read.
+       Leave its small mutex alive until process exit rather than destroying
+       synchronization state underneath a worker that may still use it. */
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
     SDL_Quit();
