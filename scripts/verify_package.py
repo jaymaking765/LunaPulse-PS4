@@ -40,8 +40,8 @@ def main() -> None:
     if len(sys.argv) != 3:
         raise SystemExit("usage: verify_package.py <staging-directory> <pkg-file>")
     stage, pkg = Path(sys.argv[1]), Path(sys.argv[2])
-    required = ["eboot.bin", "sce_sys/param.sfo", "sce_sys/icon0.png", "sce_sys/pic0.png", "sce_module/libc.prx", "sce_module/libSceFios2.prx"]
-    forbidden = [stage / "assets", stage / "web"]
+    required = ["eboot.bin", "sce_sys/param.sfo", "sce_sys/icon0.png", "sce_sys/pic0.png", "sce_module/libc.prx", "sce_module/libSceFios2.prx", "assets/fonts/InterVariable.ttf", "assets/fonts/OFL.txt"]
+    forbidden = [stage / "web"]
     for path in forbidden:
         if path.exists():
             raise SystemExit(f"Non-native frontend assets must not be included in the PS4 package: {path}")
@@ -56,7 +56,7 @@ def main() -> None:
         with Image.open(stage / rel) as im:
             if im.format != "PNG" or im.mode != "RGB" or im.size != dims:
                 raise SystemExit(f"Invalid {rel}: format={im.format}, mode={im.mode}, size={im.size}")
-    sfo = read_sfo(stage / "sce_sys/param.sfo")
+    font_data = (stage / "assets/fonts/InterVariable.ttf").read_bytes()\n    if not font_data.startswith(bytes((0x00, 0x01, 0x00, 0x00))):\n        raise SystemExit("Inter font asset is not a TrueType font")\n    sfo = read_sfo(stage / "sce_sys/param.sfo")
     for key, expected in EXPECTED.items():
         if sfo.get(key) != expected:
             raise SystemExit(f"SFO mismatch for {key}: expected {expected!r}, got {sfo.get(key)!r}")

@@ -115,7 +115,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for file in Makefile src/main.c sce_sys/icon0.png sce_sys/pic0.png; do
+          for file in Makefile src/main.c src/font_renderer.c src/font_renderer.h assets/fonts/InterVariable.ttf assets/fonts/OFL.txt sce_sys/icon0.png sce_sys/pic0.png; do
             test -s "$file" || { echo "::error file=$file::Required project input is missing or empty"; exit 1; }
           done
 

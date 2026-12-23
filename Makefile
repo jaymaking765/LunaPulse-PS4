@@ -91,7 +91,7 @@ stage-assets: $(EBOOT) $(PARAM_SFO)
 	@test -f sce_sys/icon0.png || { echo "Missing sce_sys/icon0.png"; exit 1; }
 	@test -f sce_sys/pic0.png || { echo "Missing sce_sys/pic0.png"; exit 1; }
 	@mkdir -p "$(STAGE_DIR)/sce_module" "$(STAGE_DIR)/assets/fonts"
-	@cp assets/fonts/InterVariable.ttf "$(STAGE_DIR)/assets/fonts/InterVariable.ttf"
+	@cp assets/fonts/InterVariable.ttf assets/fonts/OFL.txt "$(STAGE_DIR)/assets/fonts/"
 	@cp sce_sys/icon0.png sce_sys/pic0.png "$(SYS_DIR)/"
 	@python3 scripts/prepare_assets.py "$(STAGE_DIR)"
 	@for module in libc.prx libSceFios2.prx; do \
