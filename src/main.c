@@ -1,4 +1,5 @@
 #include <SDL.h>
+#include <SDL_image.h>
 #include "anilist.h"
 #include "anilist_json.h"
 #include "image_cache.h"
@@ -52,56 +53,17 @@ static void fill(SDL_Renderer *renderer, int x, int y, int w, int h,
     SDL_RenderFillRect(renderer, &rect);
 }
 
-static const uint8_t *glyph(char c) {
-    static const uint8_t blank[7] = {0,0,0,0,0,0,0};
-    static const uint8_t letters[26][7] = {
-        {14,17,17,31,17,17,17},{30,17,17,30,17,17,30},
-        {14,17,16,16,16,17,14},{30,17,17,17,17,17,30},
-        {31,16,16,30,16,16,31},{31,16,16,30,16,16,16},
-        {14,17,16,23,17,17,15},{17,17,17,31,17,17,17},
-        {14,4,4,4,4,4,14},{7,2,2,2,18,18,12},
-        {17,18,20,24,20,18,17},{16,16,16,16,16,16,31},
-        {17,27,21,21,17,17,17},{17,25,21,19,17,17,17},
-        {14,17,17,17,17,17,14},{30,17,17,30,16,16,16},
-        {14,17,17,17,21,18,13},{30,17,17,30,20,18,17},
-        {15,16,16,14,1,1,30},{31,4,4,4,4,4,4},
-        {17,17,17,17,17,17,14},{17,17,17,17,17,10,4},
-        {17,17,17,21,21,21,10},{17,17,10,4,10,17,17},
-        {17,17,10,4,4,4,4},{31,1,2,4,8,16,31}
-    };
-    static const uint8_t digits[10][7] = {
-        {14,17,19,21,25,17,14},{4,12,4,4,4,4,14},
-        {14,17,1,2,4,8,31},{30,1,1,14,1,1,30},
-        {2,6,10,18,31,2,2},{31,16,16,30,1,1,30},
-        {14,16,16,30,17,17,14},{31,1,2,4,8,8,8},
-        {14,17,17,14,17,17,14},{14,17,17,15,1,1,14}
-    };
-    if (c >= 'A' && c <= 'Z') return letters[c - 'A'];
-    if (c >= 'a' && c <= 'z') return letters[c - 'a'];
-    if (c >= '0' && c <= '9') return digits[c - '0'];
-    return blank;
+static int text_pixel_size(int scale) {
+    if (scale >= 4) return 48;
+    if (scale >= 2) return 24;
+    return 18;
 }
 
 static void draw_text(SDL_Renderer *renderer, int x, int y,
                       const char *text, int scale,
                       Uint8 red, Uint8 green, Uint8 blue) {
-    if (lp_font_draw(renderer, x, y, text, 8 * scale + 4,
-                     red, green, blue) == 0) return;
-    SDL_SetRenderDrawColor(renderer, red, green, blue, 255);
-    while (*text) {
-        const uint8_t *bits = glyph(*text++);
-        for (int row = 0; row < 7; ++row) {
-            for (int col = 0; col < 5; ++col) {
-                if (bits[row] & (1u << (4 - col))) {
-                    SDL_Rect pixel = {
-                        x + col * scale, y + row * scale, scale, scale
-                    };
-                    SDL_RenderFillRect(renderer, &pixel);
-                }
-            }
-        }
-        x += 6 * scale;
-    }
+    (void)lp_font_draw(renderer, x, y, text, text_pixel_size(scale),
+                       red, green, blue);
 }
 
 static void draw_outline(SDL_Renderer *renderer, int x, int y, int w, int h,
@@ -426,13 +388,34 @@ static void move_content(int direction) {
     selected_item = (selected_item + direction + count) % count;
 }
 
+static void rounded_fill(SDL_Renderer *r, int x, int y, int w, int h,
+                          Uint8 red, Uint8 green, Uint8 blue, int radius) {
+    if (w <= 0 || h <= 0) return;
+    if (radius < 1) radius = 1;
+    if (radius > w / 2) radius = w / 2;
+    if (radius > h / 2) radius = h / 2;
+    SDL_SetRenderDrawColor(r, red, green, blue, 255);
+    for (int row = 0; row < h; ++row) {
+        int inset = 0;
+        int dy = row < radius ? radius - row :
+                 (row >= h - radius ? row - (h - radius - 1) : 0);
+        if (dy > 0) {
+            float inside = (float)(radius * radius - dy * dy);
+            if (inside < 0.0f) inside = 0.0f;
+            inset = radius - (int)sqrtf(inside);
+        }
+        SDL_RenderDrawLine(r, x + inset, y + row,
+                           x + w - inset - 1, y + row);
+    }
+}
+
 static void panel(SDL_Renderer *r, int x, int y, int w, int h,
-                       Uint8 red, Uint8 green, Uint8 blue) {
-    fill(r, x, y, w, h, red, green, blue);
-    fill(r, x, y, w, 1, 35, 42, 54);
-    fill(r, x, y + h - 1, w, 1, 27, 33, 43);
-    fill(r, x, y, 1, h, 35, 42, 54);
-    fill(r, x + w - 1, y, 1, h, 27, 33, 43);
+                  Uint8 red, Uint8 green, Uint8 blue) {
+    rounded_fill(r, x, y, w, h, red, green, blue, 14);
+    SDL_SetRenderDrawColor(r, 35, 42, 54, 255);
+    SDL_RenderDrawLine(r, x + 14, y, x + w - 15, y);
+    SDL_SetRenderDrawColor(r, 27, 33, 43, 255);
+    SDL_RenderDrawLine(r, x + 14, y + h - 1, x + w - 15, y + h - 1);
 }
 
 static void draw_cached_cover(SDL_Renderer *renderer, size_t index,
@@ -502,7 +485,7 @@ static void draw_ui(SDL_Renderer *renderer) {
     draw_avatar_icon(renderer, 1792, 45);
 
     if (selected_nav == 0) {
-        /* Full-bleed AniList hero banner with a left-to-right dark overlay. */
+        /* Full-bleed banner with a left-to-right and bottom-to-top alpha fade. */
         fill(renderer, 0, 86, SCREEN_W, 330, 11, 13, 18);
         if (anilist_mutex) {
             SDL_LockMutex(anilist_mutex);
@@ -511,10 +494,16 @@ static void draw_ui(SDL_Renderer *renderer) {
             SDL_UnlockMutex(anilist_mutex);
         }
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-        for (int x = 0; x < SCREEN_W; x += 8) {
-            Uint8 alpha = (Uint8)(232 - (x * 142 / SCREEN_W));
+        for (int x = 0; x < SCREEN_W; x += 12) {
+            Uint8 alpha = (Uint8)(226 - (x * 142 / SCREEN_W));
             SDL_SetRenderDrawColor(renderer, 11, 13, 18, alpha);
-            SDL_Rect shade = {x, 86, 8, 330};
+            SDL_Rect shade = {x, 86, 12, 330};
+            SDL_RenderFillRect(renderer, &shade);
+        }
+        for (int y = 86; y < 416; y += 8) {
+            Uint8 alpha = (Uint8)((y - 86) * 82 / 330);
+            SDL_SetRenderDrawColor(renderer, 11, 13, 18, alpha);
+            SDL_Rect shade = {0, y, SCREEN_W, 8};
             SDL_RenderFillRect(renderer, &shade);
         }
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
@@ -535,9 +524,9 @@ static void draw_ui(SDL_Renderer *renderer) {
         draw_text(renderer, 82, 274, "COVERS STREAM DIRECTLY INTO MEMORY AND ARE NOT SAVED", 1, 205, 211, 221);
         draw_text(renderer, 82, 295, "EXPLORE NEW SERIES, MOVIES AND RETURNING FAVORITES", 1, 205, 211, 221);
         fill(renderer, 82, 350, 190, 48, 0, 112, 237);
-        draw_text(renderer, 106, 368, "WATCH NOW", 2, 255, 255, 255);
+        draw_text(renderer, 106, 368, "WATCH NOW", 1, 255, 255, 255);
         panel(renderer, 290, 350, 160, 48, 8, 11, 17);
-        draw_text(renderer, 322, 368, "MORE INFO", 2, 231, 237, 246);
+        draw_text(renderer, 322, 368, "MORE INFO", 1, 231, 237, 246);
 
         /* Three evenly spaced quick-access cards spanning the full width. */
         panel(renderer, 48, 430, 592, 104, 20, 24, 33);
@@ -856,8 +845,23 @@ int main(int argc, char **argv) {
         return 4;
     }
 
-    if (lp_font_init(renderer) != 0)
-        SDL_Log("LunaPulse: Inter font unavailable; using built-in fallback text");
+    if (lp_image_cache_init() != 0) {
+        SDL_Log("LunaPulse: JPEG/PNG decoder initialization failed: %s", IMG_GetError());
+        SDL_DestroyRenderer(renderer);
+        SDL_DestroyWindow(window);
+        SDL_Quit();
+        return 5;
+    }
+    if (lp_font_init(renderer) != 0) {
+        SDL_Log("LunaPulse: required Inter font could not be loaded; no bitmap fallback is available");
+        lp_image_cache_shutdown();
+        SDL_DestroyRenderer(renderer);
+        SDL_DestroyWindow(window);
+        SDL_Quit();
+        return 6;
+    }
+    if (anilist_network_init() != 0)
+        SDL_Log("LunaPulse: native PS4 network initialization failed; app will remain usable offline");
     load_watchlist();
     anilist_mutex = SDL_CreateMutex();
     if (!anilist_mutex) SDL_Log("LunaPulse: AniList mutex unavailable: %s", SDL_GetError());

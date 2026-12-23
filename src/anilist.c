@@ -77,6 +77,11 @@ static int initialize_http(void)
     return 0;
 }
 
+int anilist_network_init(void)
+{
+    return initialize_http();
+}
+
 int anilist_fetch_trending(char *response, size_t response_capacity,
                            size_t *response_size)
 {

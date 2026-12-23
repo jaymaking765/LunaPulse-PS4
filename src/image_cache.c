@@ -27,6 +27,11 @@ static int ensure_codecs(void)
     return 0;
 }
 
+int lp_image_cache_init(void)
+{
+    return ensure_codecs();
+}
+
 SDL_Texture *lp_image_texture_from_memory(SDL_Renderer *renderer,
                                           const void *bytes, size_t length)
 {

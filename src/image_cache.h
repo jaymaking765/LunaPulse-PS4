@@ -7,6 +7,7 @@
 /* Decode a bounded JPEG/PNG memory buffer into a renderer-owned texture.
    This function performs no network or filesystem access. The caller owns
    the returned texture and must destroy it with SDL_DestroyTexture(). */
+int lp_image_cache_init(void);
 SDL_Texture *lp_image_texture_from_memory(SDL_Renderer *renderer,
                                           const void *bytes, size_t length);
 
