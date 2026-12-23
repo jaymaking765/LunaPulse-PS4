@@ -27,6 +27,8 @@ PARAM_SFO   := $(SYS_DIR)/param.sfo
 GP4         := $(STAGE_DIR)/$(APP_NAME).gp4
 PKG         := $(BUILD_DIR)/$(APP_NAME).pkg
 
+# Network is implemented with OpenOrbis SceNet/SceSsl/SceHttp (not libcurl).
+# Typography uses the bundled stb_truetype renderer; SDL2_ttf is not in this SDK build.
 LIBS        := -lc -lkernel -lc++ -lSceUserService -lSceVideoOut -lScePad -lSceSysmodule -lSceAudioOut -lSceNet -lSceSsl -lSceHttp -lSDL2 -lSDL2_image -lm
 CFLAGS      := --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -O2 -Wall -Wextra -isysroot $(TOOLCHAIN) -isystem $(TOOLCHAIN)/include -isystem $(TOOLCHAIN)/include/SDL2
 LDFLAGS     := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x --eh-frame-hdr -L$(TOOLCHAIN)/lib $(LIBS) $(TOOLCHAIN)/lib/crt1.o
@@ -44,6 +46,8 @@ check-tools:
 	@test -x "$(PKG_TOOL)" || { echo "PkgTool.Core not found"; exit 1; }
 	@test -f "$(TOOLCHAIN)/lib/libSDL2.a" -o -f "$(TOOLCHAIN)/lib/libSDL2.so" || { echo "OpenOrbis SDL2 library missing"; exit 1; }
 	@test -f "$(TOOLCHAIN)/lib/libSDL2_image.a" -o -f "$(TOOLCHAIN)/lib/libSDL2_image.so" || { echo "OpenOrbis SDL2_image library missing"; exit 1; }
+	@test -f assets/fonts/InterVariable.ttf || { echo "Bundled Inter font missing"; exit 1; }
+	@test -f assets/fonts/OFL.txt || { echo "Inter font license missing"; exit 1; }
 
 $(OBJ_DIR):
 	@mkdir -p "$@"
