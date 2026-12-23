@@ -56,7 +56,10 @@ def main() -> None:
         with Image.open(stage / rel) as im:
             if im.format != "PNG" or im.mode != "RGB" or im.size != dims:
                 raise SystemExit(f"Invalid {rel}: format={im.format}, mode={im.mode}, size={im.size}")
-    font_data = (stage / "assets/fonts/InterVariable.ttf").read_bytes()\n    if not font_data.startswith(bytes((0x00, 0x01, 0x00, 0x00))):\n        raise SystemExit("Inter font asset is not a TrueType font")\n    sfo = read_sfo(stage / "sce_sys/param.sfo")
+    font_data = (stage / "assets/fonts/InterVariable.ttf").read_bytes()
+    if not font_data.startswith(bytes((0x00, 0x01, 0x00, 0x00))):
+        raise SystemExit("Inter font asset is not a TrueType font")
+    sfo = read_sfo(stage / "sce_sys/param.sfo")
     for key, expected in EXPECTED.items():
         if sfo.get(key) != expected:
             raise SystemExit(f"SFO mismatch for {key}: expected {expected!r}, got {sfo.get(key)!r}")

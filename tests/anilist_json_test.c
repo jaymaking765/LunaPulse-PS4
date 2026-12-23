@@ -18,7 +18,8 @@ static void test_valid_response(void)
     assert(count == 2);
     assert(out[0].id == 101 && out[0].episodes == 12 && out[0].average_score == 87);
     assert(strcmp(out[0].romaji, "A & B") == 0);
-    assert(strcmp(out[0].cover_url, "https://img.test/a.jpg") == 0);\n    assert(strcmp(out[0].banner_url, "https://img.test/banner.jpg") == 0);
+    assert(strcmp(out[0].cover_url, "https://img.test/a.jpg") == 0);
+    assert(strcmp(out[0].banner_url, "https://img.test/banner.jpg") == 0);
     assert(out[1].id == 102 && out[1].episodes == 0 && out[1].english[0] == '\0');
 }
 
