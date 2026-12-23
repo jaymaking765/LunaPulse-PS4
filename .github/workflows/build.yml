@@ -1,138 +1,82 @@
-name: Build LunaPulse PS4 PKG
+name: LunaPulse PS4 Package
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   pull_request:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: lunapulse-build-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  build:
-    name: Build LunaPulse for PS4
+  package:
+    name: Build LunaPulse PKG
     runs-on: ubuntu-22.04
-
+    timeout-minutes: 45
     env:
-      APP_NAME: LunaPulse
       TITLE_ID: LUNA00001
       APP_VERSION: "1.00"
       OO_TOOLCHAIN_VERSION: v0.5.4
       OO_PS4_TOOLCHAIN: ${{ runner.temp }}/OpenOrbisSDK
-
     steps:
-      - name: Check out LunaPulse
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Install host dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
-            build-essential \
-            clang-18 \
-            lld-18 \
-            llvm-18 \
-            curl \
-            unzip \
-            zip \
-            python3
+          sudo apt-get install -y build-essential clang-18 lld-18 llvm-18 curl unzip zip python3 file
 
-      - name: Install OpenOrbis PS4 Toolchain
+      - name: Install OpenOrbis toolchain
         shell: bash
         run: |
-          set -euo pipefail
-
+          set -euxo pipefail
           mkdir -p "$OO_PS4_TOOLCHAIN"
-
-          curl --fail --location --retry 3 \
-            "https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/${OO_TOOLCHAIN_VERSION}/toolchain-llvm-18.tar.gz" \
-            --output "$RUNNER_TEMP/openorbis-toolchain.tar.gz"
-
-          tar -xzf "$RUNNER_TEMP/openorbis-toolchain.tar.gz" \
-            -C "$OO_PS4_TOOLCHAIN" \
-            bin/data bin/linux include lib scripts LICENSE link.x
-
+          curl -fL --retry 3 "https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/${OO_TOOLCHAIN_VERSION}/toolchain-llvm-18.tar.gz" -o "$RUNNER_TEMP/openorbis.tar.gz"
+          tar -xzf "$RUNNER_TEMP/openorbis.tar.gz" -C "$OO_PS4_TOOLCHAIN"
           echo "$OO_PS4_TOOLCHAIN" >> "$GITHUB_PATH"
           echo "$OO_PS4_TOOLCHAIN/bin/linux" >> "$GITHUB_PATH"
-
           chmod -R u+x "$OO_PS4_TOOLCHAIN/bin/linux"
-
           test -f "$OO_PS4_TOOLCHAIN/link.x"
           test -d "$OO_PS4_TOOLCHAIN/include"
-          test -d "$OO_PS4_TOOLCHAIN/lib"
 
       - name: Install LibOrbisPkg
         shell: bash
         run: |
-          set -euo pipefail
+          set -euxo pipefail
+          curl -fL --retry 3 "https://github.com/maxton/LibOrbisPkg/releases/download/v0.2/PkgTool.Core-linux-x64-0.2.231.zip" -o "$RUNNER_TEMP/liborbis-pkg.zip"
+          unzip -o "$RUNNER_TEMP/liborbis-pkg.zip" -d "$OO_PS4_TOOLCHAIN/bin/linux"
+          chmod +x "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core"
+          test -x "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core"
 
-          PKG_TOOLS_DIR="$OO_PS4_TOOLCHAIN/bin/linux"
-          mkdir -p "$PKG_TOOLS_DIR"
+      - name: Verify source files
+        run: |
+          set -eux
+          test -f Makefile
+          test -f src/main.c
+          test -f web/index.html
+          test -f sce_sys/icon0.png
+          test -f sce_sys/pic0.png
 
-          curl --fail --location --retry 3 \
-            "https://github.com/maxton/LibOrbisPkg/releases/download/v0.2/PkgTool.Core-linux-x64-0.2.231.zip" \
-            --output "$RUNNER_TEMP/liborbis-pkg.zip"
-
-          unzip -o "$RUNNER_TEMP/liborbis-pkg.zip" -d "$PKG_TOOLS_DIR"
-          chmod +x "$PKG_TOOLS_DIR/PkgTool.Core"
-
-          test -x "$PKG_TOOLS_DIR/PkgTool.Core"
-
-      - name: Verify project inputs
+      - name: Build package
         shell: bash
         run: |
-          set -euo pipefail
-
-          required_files=(
-            "Makefile"
-            "src/main.c"
-            "web/index.html"
-            "sce_sys/icon0.png"
-            "sce_sys/pic0.png"
-          )
-
-          for file in "${required_files[@]}"; do
-            if [[ ! -f "$file" ]]; then
-              echo "::error file=$file::Required LunaPulse project file is missing."
-              exit 1
-            fi
-          done
-
-      - name: Build application and package
-        shell: bash
-        run: |
-          set -euo pipefail
-
+          set -euxo pipefail
           export PATH="$OO_PS4_TOOLCHAIN:$OO_PS4_TOOLCHAIN/bin/linux:$PATH"
           export OO_PS4_TOOLCHAIN
-
           make clean
           make pkg
 
-      - name: Verify PKG output
-        shell: bash
+      - name: Verify package
         run: |
-          set -euo pipefail
+          set -eux
+          test -s build/LunaPulse.pkg
+          file build/LunaPulse.pkg
+          ls -lh build/LunaPulse.pkg
 
-          PKG_FILE="build/LunaPulse.pkg"
-
-          if [[ ! -s "$PKG_FILE" ]]; then
-            echo "::error::Expected package $PKG_FILE was not created."
-            exit 1
-          fi
-
-          file "$PKG_FILE"
-          ls -lh "$PKG_FILE"
-
-      - name: Upload LunaPulse PS4 package
+      - name: Upload package
         uses: actions/upload-artifact@v4
         with:
           name: LunaPulse-PS4-PKG
@@ -140,17 +84,3 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
-
-      - name: Publish build summary
-        if: success()
-        run: |
-          {
-            echo "## LunaPulse PS4 build completed"
-            echo ""
-            echo "- Title: LunaPulse"
-            echo "- Title ID: LUNA00001"
-            echo "- Version: 1.00"
-            echo "- Toolchain: OpenOrbis ${OO_TOOLCHAIN_VERSION}"
-            echo "- Package: build/LunaPulse.pkg"
-            echo "- Artifact: LunaPulse-PS4-PKG"
-          } >> "$GITHUB_STEP_SUMMARY"
