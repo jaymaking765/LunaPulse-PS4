@@ -41,8 +41,13 @@ def main() -> None:
         raise SystemExit("usage: verify_package.py <staging-directory> <pkg-file>")
     stage, pkg = Path(sys.argv[1]), Path(sys.argv[2])
     required = ["eboot.bin", "sce_sys/param.sfo", "sce_sys/icon0.png", "sce_sys/pic0.png", "sce_module/libc.prx", "sce_module/libSceFios2.prx"]
-    if (stage / "assets").exists():
-        raise SystemExit("Browser assets must not be included in the native PS4 package")
+    forbidden = [stage / "assets", stage / "web"]
+    for path in forbidden:
+        if path.exists():
+            raise SystemExit(f"Non-native frontend assets must not be included in the PS4 package: {path}")
+    for path in stage.rglob("*"):
+        if path.is_file() and path.suffix.lower() in {".html", ".htm", ".js", ".css"}:
+            raise SystemExit(f"Browser frontend file is forbidden in the PS4 package: {path.relative_to(stage)}")
     for rel in required:
         p = stage / rel
         if not p.is_file() or p.stat().st_size == 0:

@@ -1,57 +1,47 @@
 # LunaPulse-PS4
 
-LunaPulse is being developed as a **native PS4 homebrew application** for jailbroken PS4 systems. The installed application is intended to render its own interface with SDL2 and receive DualShock 4 input directly. It is not intended to launch a browser, webview, or bundled website.
+LunaPulse is a **native PS4 homebrew application** for jailbroken PS4 systems. The installed application renders its own interface with SDL2 and receives DualShock 4 input through OpenOrbis APIs. It must not use a browser, webview, HTML, CSS, or JavaScript frontend.
 
-## Current status
+## Engineering rules
 
-This is an early native application scaffold, not a finished anime application and not yet verified to launch reliably on PS4 hardware. The native executable currently draws an SDL2 interface with basic sidebar navigation. The catalog, search, live schedule, profile editing, and playback are not yet implemented in the native app.
+- Keep the PS4 runtime native. AniList is a metadata service only.
+- Do not add browser or webview runtime dependencies.
+- Keep network requests off the render/input thread.
+- Bound network response sizes and validate parsed data before it reaches UI code.
+- Treat missing network access, malformed API responses, and unavailable artwork as normal recoverable states.
+- Persist user data locally and handle missing/corrupt save files without crashing.
+- Keep the app responsive at startup; do not perform network initialization during launch.
+- Every change must pass the host-side parser tests and the OpenOrbis package build before it is considered build-verified.
+- A successful CI build proves compilation and package structure, not safe launch on a physical PS4.
 
-A small native AniList GraphQL HTTPS transport has now been added using the OpenOrbis SceNet/SceSsl/SceHttp APIs. It issues a public, read-only trending-anime query and returns bounded raw JSON for the next parsing/UI step. It does not require an AniList account or token. Networking is initialized lazily only when the transport function is called; it is not initialized during application startup. The transport is compiled into the app but is not yet connected to a visible screen, and live PS4 network behavior remains unverified.
+## Current implementation
 
-The transport deliberately does not install a permissive SSL callback or disable certificate checks. It relies on the platform HTTP client's normal TLS verification. The API should be called sparingly and should handle AniList rate limits and service outages.
+The current native application uses SDL2, OpenOrbis DualShock 4 input, a native AniList HTTPS transport, and a bounded AniList JSON parser. The Browse screen can request public trending metadata. The parser has host-side tests.
 
-The current placeholder watchlist can be toggled from a detail panel and is saved locally through SDL's per-application preference directory; this has passed CI compilation but still needs confirmation on PS4 hardware.
+The interface is still under active replacement. Real cover-image downloading/decoding, native typography, full schedule data, community functionality, and video playback are not yet complete. The existing package is a working build baseline, not a finished release.
 
-The old web directory is not part of the PS4 package and is not used as the application's runtime.
+## Build requirements
 
-## Native implementation roadmap
+GitHub Actions installs OpenOrbis and LibOrbisPkg, runs host-side parser tests, compiles the native executable, packages the PS4 application, and validates the resulting package structure.
 
-1. Stabilize startup and verify SDL2, local save storage, and network access on hardware.
-2. Parse the AniList JSON response and render real titles, covers, and metadata in the native SDL2 interface.
-3. Implement native search, filters, schedule, and actionable screens.
-4. Add native local profile and full watchlist persistence.
-5. Investigate a compatible native playback path before implementing episode playback.
-
-AniList is intended to provide metadata only. It does not provide the application's UI or an episode-streaming service.
-
-## Build
-
-GitHub Actions uses OpenOrbis and LibOrbisPkg to compile and package the native executable. A successful CI build confirms compilation and package structure only; it does not prove PS4 launch or network compatibility. Do not treat a generated PKG as hardware-tested.
-
-- Title: LunaPulse
+- Application: LunaPulse
 - Title ID: LUNA00001
 - Version: 1.00
-- Native renderer: SDL2 software renderer
-- Input: DualShock 4 through OpenOrbis Pad APIs
-- Metadata: AniList public GraphQL API through native PS4 HTTPS APIs
+- Runtime: native SDL2
+- Controller: DualShock 4 via OpenOrbis Pad APIs
+- Metadata: public AniList GraphQL API via native PS4 HTTPS APIs
 
-## Safety note
+## Build and hardware safety
 
-Because an earlier build froze the console during launch, new packages should not be installed until startup compatibility has been independently verified on suitable test hardware or a compatible emulator.
+Do not assume a generated PKG is safe merely because CI passed. An earlier build caused a console freeze, so each materially changed package must be tested cautiously on the target PS4. Keep a known-good package available and be prepared to remove the test package if startup becomes unstable.
 
+## Project layout
 
-## Native AniList integration status
+- `.github/workflows/`: package and diagnostic workflows
+- `src/`: native PS4 application and AniList integration
+- `tests/`: host-side parser tests
+- `scripts/`: artwork and package validation
+- `sce_sys/`: PS4 package artwork
+- `Makefile`: OpenOrbis build and packaging rules
 
-The Browse screen can request the public AniList trending list with the DualShock 4
-Triangle button (or **R** on a keyboard). The request runs on a detached SDL worker
-thread so the native render loop is not blocked by the HTTPS request. A bounded
-JSON parser extracts up to six IDs, titles, cover URLs, episode counts, and scores;
-the current Browse cards display the title, episode count, and score for the first
-four results. The cover URL is parsed but cover-image downloading/decoding and
-image presentation are not implemented yet.
-
-Networking is user-triggered, not performed during application startup. Failures
-are shown in the Browse screen and can be retried. This has passed CI compilation
-and host-side parser tests, but live HTTPS behavior, thread behavior, and safe
-launch on a physical PS4 have not yet been validated. Do not treat a successful
-GitHub package build as proof of console compatibility.
+The legacy `web/` frontend has been removed from the repository. It was never intended to be part of the PS4 runtime.
