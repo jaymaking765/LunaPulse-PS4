@@ -79,8 +79,8 @@ stage-assets: $(EBOOT) $(PARAM_SFO)
 	@cp sce_sys/icon0.png sce_sys/pic0.png "$(SYS_DIR)/"
 	@python3 scripts/prepare_assets.py "$(STAGE_DIR)"
 	@for module in libc.prx libSceFios2.prx; do \
-		if [ ! -s "$(TOOLCHAIN)/samples/SDL2/sce_module/$module" ]; then echo "Required OpenOrbis runtime module missing: $module"; exit 1; fi; \
-		cp "$(TOOLCHAIN)/samples/SDL2/sce_module/$module" "$(STAGE_DIR)/sce_module/$module"; \
+		if [ ! -s "$(TOOLCHAIN)/samples/SDL2/sce_module/$$module" ]; then echo "Required OpenOrbis runtime module missing: $$module"; exit 1; fi; \
+		cp "$(TOOLCHAIN)/samples/SDL2/sce_module/$$module" "$(STAGE_DIR)/sce_module/$$module"; \
 	done
 
 $(GP4): stage-assets
