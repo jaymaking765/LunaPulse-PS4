@@ -17,9 +17,9 @@ OBJ_DIR     := $(BUILD_DIR)/obj
 STAGE_DIR   := $(BUILD_DIR)/stage
 SYS_DIR     := $(STAGE_DIR)/sce_sys
 MAIN_SOURCE := src/main.c
-API_SOURCE  := src/anilist.c
+API_SOURCE  := src/anilist.c src/anilist_json.c
 MAIN_OBJECT := $(OBJ_DIR)/main.o
-API_OBJECT  := $(OBJ_DIR)/anilist.o
+API_OBJECTS := $(OBJ_DIR)/anilist.o $(OBJ_DIR)/anilist_json.o
 ELF         := $(BUILD_DIR)/$(APP_NAME).elf
 OELF        := $(BUILD_DIR)/$(APP_NAME).oelf
 EBOOT       := $(STAGE_DIR)/eboot.bin
@@ -53,11 +53,14 @@ $(BUILD_DIR):
 $(MAIN_OBJECT): $(MAIN_SOURCE) src/anilist.h | $(OBJ_DIR) check-tools
 	$(CC) $(CFLAGS) -c "$(MAIN_SOURCE)" -o "$@"
 
-$(API_OBJECT): $(API_SOURCE) src/anilist.h | $(OBJ_DIR) check-tools
-	$(CC) $(CFLAGS) -c "$(API_SOURCE)" -o "$@"
+$(OBJ_DIR)/anilist.o: src/anilist.c src/anilist.h | $(OBJ_DIR) check-tools
+	$(CC) $(CFLAGS) -c "$<" -o "$@"
 
-$(ELF): $(MAIN_OBJECT) $(API_OBJECT) | $(BUILD_DIR)
-	$(LD) $(MAIN_OBJECT) $(API_OBJECT) -o "$@" $(LDFLAGS)
+$(OBJ_DIR)/anilist_json.o: src/anilist_json.c src/anilist_json.h | $(OBJ_DIR) check-tools
+	$(CC) $(CFLAGS) -c "$<" -o "$@"
+
+$(ELF): $(MAIN_OBJECT) $(API_OBJECTS) | $(BUILD_DIR)
+	$(LD) $(MAIN_OBJECT) $(API_OBJECTS) -o "$@" $(LDFLAGS)
 
 $(EBOOT): $(ELF) | check-tools
 	@mkdir -p "$(STAGE_DIR)"

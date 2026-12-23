@@ -10,11 +10,21 @@ permissions:
 
 jobs:
   diagnostic:
-    name: Verify GitHub Actions runner
+    name: Verify native parser and project checks
     runs-on: ubuntu-22.04
     steps:
+      - name: Check out LunaPulse
+        uses: actions/checkout@v4
+
       - name: Confirm runner starts
         run: |
           echo "GitHub Actions runner started successfully."
           echo "Commit: ${GITHUB_SHA}"
           uname -a
+
+      - name: Compile and test AniList JSON parser
+        run: |
+          set -euo pipefail
+          cc -std=c11 -Wall -Wextra -Werror -Isrc src/anilist_json.c tests/anilist_json_test.c -o /tmp/anilist-json-test
+          /tmp/anilist-json-test
+          echo "AniList parser tests passed."
