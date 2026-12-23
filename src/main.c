@@ -2,6 +2,7 @@
 #include "anilist.h"
 #include "anilist_json.h"
 #include "image_cache.h"
+#include "font_renderer.h"
 #include <orbis/Pad.h>
 #include <orbis/UserService.h>
 #include <stdint.h>
@@ -83,6 +84,8 @@ static const uint8_t *glyph(char c) {
 static void draw_text(SDL_Renderer *renderer, int x, int y,
                       const char *text, int scale,
                       Uint8 red, Uint8 green, Uint8 blue) {
+    if (lp_font_draw(renderer, x, y, text, 8 * scale + 4,
+                     red, green, blue) == 0) return;
     SDL_SetRenderDrawColor(renderer, red, green, blue, 255);
     while (*text) {
         const uint8_t *bits = glyph(*text++);
@@ -477,12 +480,21 @@ static void draw_ui(SDL_Renderer *renderer) {
         }
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
         draw_text(renderer, 82, 119, "#1 IN ACTION", 2, 0, 168, 255);
-        draw_text(renderer, 82, 158, "SOLO LEVELING", 5, 245, 247, 252);
-        draw_text(renderer, 82, 219, "S1 - E1   IM USED TO IT", 2, 225, 231, 241);
-        draw_text(renderer, 82, 253, "THEY SAY WHATEVER DOESNT KILL YOU MAKES YOU STRONGER", 1, 205, 211, 221);
-        draw_text(renderer, 82, 274, "BUT THATS NOT THE CASE FOR THE WORLDS WEAKEST HUNTER", 1, 205, 211, 221);
-        draw_text(renderer, 82, 295, "AFTER BEING SLAUGHTERED IN A HIGH RANKING DUNGEON", 1, 205, 211, 221);
-        draw_text(renderer, 82, 316, "JINWOO RETURNS WITH A SYSTEM THAT ONLY HE CAN SEE", 1, 205, 211, 221);
+        char hero_title[ANILIST_TITLE_CAP] = "SOLO LEVELING";
+        if (anilist_mutex) {
+            SDL_LockMutex(anilist_mutex);
+            if (anilist_count > 0) {
+                const char *live = anilist_items[0].english[0]
+                    ? anilist_items[0].english : anilist_items[0].romaji;
+                snprintf(hero_title, sizeof(hero_title), "%s", live);
+            }
+            SDL_UnlockMutex(anilist_mutex);
+        }
+        draw_text(renderer, 82, 158, hero_title, 4, 245, 247, 252);
+        draw_text(renderer, 82, 219, "TRENDING ON ANILIST", 2, 225, 231, 241);
+        draw_text(renderer, 82, 253, "DISCOVER POPULAR ANIME FROM THE LIVE ANILIST CATALOG", 1, 205, 211, 221);
+        draw_text(renderer, 82, 274, "COVERS STREAM DIRECTLY INTO MEMORY AND ARE NOT SAVED", 1, 205, 211, 221);
+        draw_text(renderer, 82, 295, "EXPLORE NEW SERIES, MOVIES AND RETURNING FAVORITES", 1, 205, 211, 221);
         fill(renderer, 82, 350, 190, 48, 0, 112, 237);
         draw_text(renderer, 106, 368, "WATCH NOW", 2, 255, 255, 255);
         panel(renderer, 290, 350, 160, 48, 8, 11, 17);
@@ -495,6 +507,13 @@ static void draw_ui(SDL_Renderer *renderer) {
         fill(renderer, 64, 442, 92, 80, 11, 13, 18);
         fill(renderer, 680, 442, 92, 80, 11, 13, 18);
         fill(renderer, 1296, 442, 92, 80, 11, 13, 18);
+        if (anilist_mutex) {
+            SDL_LockMutex(anilist_mutex);
+            draw_cached_cover(renderer, 0, 64, 442, 92, 80);
+            draw_cached_cover(renderer, 1, 680, 442, 92, 80);
+            draw_cached_cover(renderer, 2, 1296, 442, 92, 80);
+            SDL_UnlockMutex(anilist_mutex);
+        }
         draw_text(renderer, 176, 449, "CONTINUE WATCHING", 2, 240, 243, 249);
         draw_text(renderer, 176, 476, "SOLO LEVELING  S1 - E1", 1, 190, 200, 214);
         fill(renderer, 176, 508, 300, 4, 46, 54, 65);
@@ -798,6 +817,8 @@ int main(int argc, char **argv) {
         return 4;
     }
 
+    if (lp_font_init(renderer) != 0)
+        SDL_Log("LunaPulse: Inter font unavailable; using built-in fallback text");
     load_watchlist();
     anilist_mutex = SDL_CreateMutex();
     if (!anilist_mutex) SDL_Log("LunaPulse: AniList mutex unavailable: %s", SDL_GetError());
@@ -832,6 +853,7 @@ int main(int argc, char **argv) {
 
     clear_cover_cache();
     lp_image_cache_shutdown();
+    lp_font_shutdown();
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
     SDL_Quit();
