@@ -541,29 +541,29 @@ static void draw_ui(SDL_Renderer *renderer) {
                 draw_text(renderer, 48, 340, "PRESS TRIANGLE TO LOAD LIVE TRENDING TITLES",
                           2, 170, 183, 199);
             } else {
-                for (size_t i = 0; i < anilist_count && i < 6; ++i) {
+                for (size_t i = 0; i < anilist_count && i < ANILIST_RESULT_CAP; ++i) {
                     const char *name = anilist_items[i].english[0]
                         ? anilist_items[i].english : anilist_items[i].romaji;
-                    int x = 48 + (int)(i % 3) * 600;
-                    int y = 350 + (int)(i / 3) * 300;
-                    panel(renderer, x, y, 560, 245, 20, 24, 33);
-                    fill(renderer, x + 16, y + 16, 126, 188, 11, 13, 18);
-                    draw_cached_cover(renderer, i, x + 16, y + 16, 126, 188);
-                    draw_text(renderer, x + 160, y + 28, name, 2, 240, 244, 251);
-                    draw_text(renderer, x + 160, y + 78, "ANILIST TRENDING", 1, 0, 168, 255);
+                    int x = 48 + (int)(i % 3) * 610;
+                    int y = 340 + (int)(i / 3) * 160;
+                    panel(renderer, x, y, 570, 140, 20, 24, 33);
+                    fill(renderer, x + 14, y + 12, 94, 116, 11, 13, 18);
+                    draw_cached_cover(renderer, i, x + 14, y + 12, 94, 116);
+                    draw_text(renderer, x + 126, y + 20, name, 2, 240, 244, 251);
+                    draw_text(renderer, x + 126, y + 56, "ANILIST TRENDING", 1, 0, 168, 255);
                     if (anilist_items[i].episodes > 0) {
                         char meta[64];
                         snprintf(meta, sizeof(meta), "EPISODES: %d", anilist_items[i].episodes);
-                        draw_text(renderer, x + 160, y + 112, meta, 1, 180, 191, 207);
+                        draw_text(renderer, x + 126, y + 82, meta, 1, 180, 191, 207);
                     }
                     if (anilist_items[i].average_score > 0) {
                         char score[64];
                         snprintf(score, sizeof(score), "SCORE: %d/100",
                                  anilist_items[i].average_score);
-                        draw_text(renderer, x + 160, y + 138, score, 1, 180, 191, 207);
+                        draw_text(renderer, x + 126, y + 104, score, 1, 180, 191, 207);
                     }
                     if (content_focus && selected_item == (int)i)
-                        draw_outline(renderer, x - 3, y - 3, 566, 251, 0, 168, 255);
+                        draw_outline(renderer, x - 3, y - 3, 576, 146, 0, 168, 255);
                 }
             }
             SDL_UnlockMutex(anilist_mutex);
