@@ -23,7 +23,7 @@ ELF         := $(BUILD_DIR)/$(APP_NAME).elf
 OELF        := $(BUILD_DIR)/$(APP_NAME).oelf
 EBOOT       := $(STAGE_DIR)/eboot.bin
 PARAM_SFO   := $(SYS_DIR)/param.sfo
-GP4         := $(BUILD_DIR)/$(APP_NAME).gp4
+GP4         := $(STAGE_DIR)/$(APP_NAME).gp4
 PKG         := $(BUILD_DIR)/$(APP_NAME).pkg
 
 LIBS        := -lc -lkernel -lc++ -lSceUserService -lSceVideoOut -lScePad -lSceSysmodule -lSceAudioOut -lSDL2
@@ -81,7 +81,7 @@ stage-assets: $(EBOOT) $(PARAM_SFO)
 	@cp -R web/. "$(ASSET_DIR)/"
 	@cp sce_sys/icon0.png sce_sys/pic0.png "$(SYS_DIR)/"
 	@for module in libc.prx libSceFios2.prx; do \
-		if [[ -f "$(TOOLCHAIN)/bin/data/modules/$module" ]]; then cp "$(TOOLCHAIN)/bin/data/modules/$module" "$(STAGE_DIR)/sce_module/$module"; fi; \
+		if [ -f "$(TOOLCHAIN)/bin/data/modules/$module" ]; then cp "$(TOOLCHAIN)/bin/data/modules/$module" "$(STAGE_DIR)/sce_module/$module"; fi; \
 	done
 
 $(GP4): stage-assets
@@ -91,7 +91,7 @@ $(GP4): stage-assets
 $(PKG): $(GP4) | check-tools
 	@cd "$(STAGE_DIR)" && "$(PKG_TOOL)" pkg_build "$(GP4)" "$(BUILD_DIR)"
 	@pkg_file="$$(find "$(BUILD_DIR)" -maxdepth 2 -type f -name '*.pkg' ! -name '$(APP_NAME).pkg' -print -quit)"; \
-	if [[ -z "$$pkg_file" || ! -s "$$pkg_file" ]]; then echo "LibOrbisPkg did not produce a PKG file"; exit 1; fi; \
+	if [ -z "$pkg_file" ] || [ ! -s "$pkg_file" ]; then echo "LibOrbisPkg did not produce a PKG file"; exit 1; fi; \
 	cp "$$pkg_file" "$@"
 
 pkg: $(PKG)
