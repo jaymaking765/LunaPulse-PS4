@@ -1,10 +1,12 @@
 #include <SDL.h>
 #include "anilist.h"
 #include "anilist_json.h"
+#include "image_cache.h"
 #include <orbis/Pad.h>
 #include <orbis/UserService.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define SCREEN_W 1920
@@ -29,6 +31,14 @@ static AnilistMedia anilist_items[ANILIST_RESULT_CAP];
 static size_t anilist_count = 0;
 static int anilist_loading = 0;
 static int anilist_error = 0;
+
+#define LP_COVER_MAX_BYTES (2u * 1024u * 1024u)
+typedef struct {
+    uint8_t *bytes;
+    size_t length;
+    SDL_Texture *texture;
+} CoverSlot;
+static CoverSlot cover_slots[ANILIST_RESULT_CAP];
 static Uint32 last_move = 0;
 static int pad_handle = -1;
 static uint32_t previous_pad_buttons = 0;
@@ -241,7 +251,60 @@ static int anilist_worker(void *unused) {
     anilist_error = result;
     anilist_loading = 0;
     SDL_UnlockMutex(anilist_mutex);
+
+    /* Fetch only the six covers currently shown by Browse. Compressed bytes
+       are held in bounded RAM buffers; SDL textures are created later by the
+       render thread, never by this network worker. */
+    if (result == 0) {
+        for (size_t i = 0; i < parsed_count && i < ANILIST_RESULT_CAP; ++i) {
+            uint8_t *buffer;
+            size_t image_size = 0;
+            if (!parsed[i].cover_url[0]) continue;
+            buffer = (uint8_t *)malloc(LP_COVER_MAX_BYTES);
+            if (!buffer) continue;
+            if (anilist_fetch_cover(parsed[i].cover_url, buffer,
+                                    LP_COVER_MAX_BYTES, &image_size) == 0 &&
+                image_size > 0) {
+                uint8_t *smaller = (uint8_t *)realloc(buffer, image_size);
+                if (smaller) buffer = smaller;
+                SDL_LockMutex(anilist_mutex);
+                cover_slots[i].bytes = buffer;
+                cover_slots[i].length = image_size;
+                SDL_UnlockMutex(anilist_mutex);
+            } else {
+                free(buffer);
+            }
+        }
+    }
     return 0;
+}
+
+static void clear_cover_cache(void) {
+    for (size_t i = 0; i < ANILIST_RESULT_CAP; ++i) {
+        if (cover_slots[i].texture) {
+            SDL_DestroyTexture(cover_slots[i].texture);
+            cover_slots[i].texture = NULL;
+        }
+        free(cover_slots[i].bytes);
+        cover_slots[i].bytes = NULL;
+        cover_slots[i].length = 0;
+    }
+}
+
+static void draw_cached_cover(SDL_Renderer *renderer, size_t index,
+                              int x, int y, int width, int height) {
+    SDL_Rect destination = {x, y, width, height};
+    SDL_LockMutex(anilist_mutex);
+    if (!cover_slots[index].texture && cover_slots[index].bytes) {
+        cover_slots[index].texture = lp_image_texture_from_memory(
+            renderer, cover_slots[index].bytes, cover_slots[index].length);
+        free(cover_slots[index].bytes);
+        cover_slots[index].bytes = NULL;
+        cover_slots[index].length = 0;
+    }
+    if (cover_slots[index].texture)
+        SDL_RenderCopy(renderer, cover_slots[index].texture, NULL, &destination);
+    SDL_UnlockMutex(anilist_mutex);
 }
 
 static void request_anilist_refresh(void) {
@@ -263,6 +326,7 @@ static void request_anilist_refresh(void) {
         SDL_WaitThread(anilist_thread, NULL);
         anilist_thread = NULL;
     }
+    clear_cover_cache();
 
     anilist_thread = SDL_CreateThread(anilist_worker, "LunaPulseAniList", NULL);
     if (!anilist_thread) {
@@ -431,18 +495,20 @@ static void draw_ui(SDL_Renderer *renderer) {
                     int x = 48 + (int)(i % 3) * 600;
                     int y = 350 + (int)(i / 3) * 300;
                     panel(renderer, x, y, 560, 245, 20, 24, 33);
-                    draw_text(renderer, x + 24, y + 28, name, 2, 240, 244, 251);
-                    draw_text(renderer, x + 24, y + 78, "ANILIST TRENDING", 1, 0, 168, 255);
+                    fill(renderer, x + 16, y + 16, 126, 188, 11, 13, 18);
+                    draw_cached_cover(renderer, i, x + 16, y + 16, 126, 188);
+                    draw_text(renderer, x + 160, y + 28, name, 2, 240, 244, 251);
+                    draw_text(renderer, x + 160, y + 78, "ANILIST TRENDING", 1, 0, 168, 255);
                     if (anilist_items[i].episodes > 0) {
                         char meta[64];
                         snprintf(meta, sizeof(meta), "EPISODES: %d", anilist_items[i].episodes);
-                        draw_text(renderer, x + 24, y + 112, meta, 1, 180, 191, 207);
+                        draw_text(renderer, x + 160, y + 112, meta, 1, 180, 191, 207);
                     }
                     if (anilist_items[i].average_score > 0) {
                         char score[64];
                         snprintf(score, sizeof(score), "SCORE: %d/100",
                                  anilist_items[i].average_score);
-                        draw_text(renderer, x + 24, y + 138, score, 1, 180, 191, 207);
+                        draw_text(renderer, x + 160, y + 138, score, 1, 180, 191, 207);
                     }
                     if (content_focus && selected_item == (int)i)
                         draw_outline(renderer, x - 3, y - 3, 566, 251, 0, 168, 255);
@@ -711,6 +777,8 @@ int main(int argc, char **argv) {
         anilist_mutex = NULL;
     }
 
+    clear_cover_cache();
+    lp_image_cache_shutdown();
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
     SDL_Quit();
