@@ -100,8 +100,8 @@ static void draw_outline(SDL_Renderer *renderer, int x, int y, int w, int h,
 
 static int content_item_count(void) {
     switch (selected_nav) {
-        case 0: return 5;
-        case 1: return 4;
+        case 0: return 20;
+        case 1: return 8;
         case 2: return 6;
         case 3: return 2;
         default: return 1;
@@ -395,11 +395,11 @@ static void draw_ui(SDL_Renderer *renderer) {
                         content_focus && selected_item == i + 10, trending[i]);
 
         /* Four compact bottom panes match the reference dashboard strip. */
-        fill(renderer, 0, 897, SCREEN_W, 183, 6, 8, 12);
+        fill(renderer, 0, 897, SCREEN_W, 148, 6, 8, 12);
         fill(renderer, 0, 897, SCREEN_W, 2, 36, 43, 52);
-        fill(renderer, 306, 899, 3, 181, 35, 42, 51);
-        fill(renderer, 598, 899, 3, 181, 35, 42, 51);
-        fill(renderer, 869, 899, 3, 181, 35, 42, 51);
+        fill(renderer, 306, 899, 3, 146, 35, 42, 51);
+        fill(renderer, 598, 899, 3, 146, 35, 42, 51);
+        fill(renderer, 869, 899, 3, 146, 35, 42, 51);
         draw_text(renderer, 125, 916, "BROWSE", 2, 230, 235, 244);
         draw_text(renderer, 421, 916, "SCHEDULE", 2, 230, 235, 244);
         draw_text(renderer, 695, 916, "COMMUNITY", 2, 230, 235, 244);
