@@ -845,23 +845,12 @@ int main(int argc, char **argv) {
         return 4;
     }
 
-    if (lp_image_cache_init() != 0) {
-        SDL_Log("LunaPulse: JPEG/PNG decoder initialization failed: %s", IMG_GetError());
-        SDL_DestroyRenderer(renderer);
-        SDL_DestroyWindow(window);
-        SDL_Quit();
-        return 5;
-    }
-    if (lp_font_init(renderer) != 0) {
-        SDL_Log("LunaPulse: required Inter font could not be loaded; no bitmap fallback is available");
-        lp_image_cache_shutdown();
-        SDL_DestroyRenderer(renderer);
-        SDL_DestroyWindow(window);
-        SDL_Quit();
-        return 6;
-    }
-    if (anilist_network_init() != 0)
-        SDL_Log("LunaPulse: native PS4 network initialization failed; app will remain usable offline");
+    /* Keep startup offline and lightweight. The image decoder initializes
+       lazily on the render thread when the first downloaded image is ready.
+       AniList networking initializes inside its owned worker, not on the
+       SDL/UI startup thread. A missing font must not terminate the app. */
+    if (lp_font_init(renderer) != 0)
+        SDL_Log("LunaPulse: Inter font unavailable; text rendering disabled");
     load_watchlist();
     anilist_mutex = SDL_CreateMutex();
     if (!anilist_mutex) SDL_Log("LunaPulse: AniList mutex unavailable: %s", SDL_GetError());
