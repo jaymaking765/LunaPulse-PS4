@@ -18,7 +18,7 @@ LunaPulse is a **native PS4 homebrew application** for jailbroken PS4 systems. T
 
 The current native application uses SDL2, OpenOrbis DualShock 4 input, a native AniList HTTPS transport, and a bounded AniList JSON parser. The Browse screen can request public trending metadata. The parser has host-side tests.
 
-The interface is still under active replacement. Real cover-image downloading/decoding, native typography, full schedule data, community functionality, and video playback are not yet complete. The existing package is a working build baseline, not a finished release.
+The interface is still under active replacement. Browse now fetches AniList trending metadata and its six visible cover images using the native HTTPS client. Cover bytes are kept only in bounded RAM buffers, decoded into SDL textures on the render thread, and never written to disk. Native typography, full schedule data, community functionality, and video playback are not yet complete. The existing package is a working build baseline, not a finished release.
 
 ## Build requirements
 
@@ -48,14 +48,17 @@ The legacy `web/` frontend has been removed from the repository. It was never in
 
 ## Native image decoding
 
-The renderer now includes a bounded SDL2_image memory decoder for JPEG and PNG
-artwork. It accepts already-downloaded image bytes only; it does not perform
-network access. Input is limited to 8 MiB and decoded dimensions to 4096 by
-4096 pixels. The caller owns each returned SDL texture and must destroy it
-before renderer shutdown. Image codec initialization is lazy, not part of
-application startup.
+The native AniList client downloads JPEG/PNG covers only from the AniList CDN.
+Each compressed image is limited to 2 MiB, and the six Browse slots are therefore
+bounded to 12 MiB of compressed artwork. Images are held temporarily in RAM,
+decoded on the SDL render thread, and displayed as SDL textures. The decoder
+rejects images above 2048 pixels per side or 3 megapixels. No cover image is
+written to the PS4 filesystem. Texture and image-codec cleanup runs before
+renderer and SDL shutdown. The network worker is owned and joined rather than
+detached.
 
-The AniList cover URLs are parsed today, but downloading, caching, and drawing
-those covers in the UI are still separate unfinished tasks. The decoder alone
-does not mean live cover artwork is implemented.
+This pipeline is currently connected to the six AniList trending cards on the
+Browse screen. Home-page artwork and other screens still need their own live
+data wiring. A successful CI build proves compilation and package structure,
+not that live CDN requests have been tested on a physical PS4.
 
