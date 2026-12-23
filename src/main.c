@@ -96,6 +96,29 @@ static int content_item_count(void) {
     }
 }
 
+static const char *selected_item_title(void) {
+    static const char *home_titles[] = {
+        "ANIME PICK 1", "ANIME PICK 2", "ANIME PICK 3",
+        "ANIME PICK 4", "ANIME PICK 5"
+    };
+    static const char *browse_titles[] = {
+        "DISCOVER COLLECTION 1", "DISCOVER COLLECTION 2",
+        "DISCOVER COLLECTION 3", "DISCOVER COLLECTION 4"
+    };
+    static const char *schedule_titles[] = {
+        "AIRING DAY 1", "AIRING DAY 2", "AIRING DAY 3",
+        "AIRING DAY 4", "AIRING DAY 5", "AIRING DAY 6"
+    };
+    static const char *community_titles[] = {
+        "LOCAL WATCHLIST", "COMMUNITY FEATURES"
+    };
+    if (selected_nav == 0) return home_titles[selected_item % 5];
+    if (selected_nav == 1) return browse_titles[selected_item % 4];
+    if (selected_nav == 2) return schedule_titles[selected_item % 6];
+    if (selected_nav == 3) return community_titles[selected_item % 2];
+    return "MY WATCHLIST";
+}
+
 static void move_content(int direction) {
     Uint32 now = SDL_GetTicks();
     if (now - last_move < 150) return;
@@ -206,7 +229,8 @@ static void draw_ui(SDL_Renderer *renderer) {
         fill(renderer, 310, 115, 1590, 890, 14, 19, 29);
         fill(renderer, 310, 115, 7, 890, 0, 168, 255);
         draw_text(renderer, 370, 175, "TITLE DETAILS", 3, 0, 168, 255);
-        draw_text(renderer, 370, 275, "ANIME INFORMATION", 3, 245, 247, 252);
+        draw_text(renderer, 370, 275, selected_item_title(), 3, 245, 247, 252);
+        draw_text(renderer, 370, 335, "ANIME INFORMATION", 2, 0, 168, 255);
         draw_text(renderer, 370, 365, "TITLE DATA WILL LOAD HERE", 2, 165, 177, 195);
         draw_text(renderer, 370, 470, "SYNOPSIS", 2, 0, 168, 255);
         draw_text(renderer, 370, 530, "DESCRIPTION NOT CONNECTED YET", 2, 165, 177, 195);
@@ -274,7 +298,7 @@ static void handle_dualshock4(void) {
 
     /* The sidebar is vertical: map D-pad up/down and the left stick's
        vertical axis only. Left/right must not change the selected row. */
-    if (content_focus) {
+    if (content_focus && !detail_open) {
         if (selected_nav == 0 || selected_nav == 1) {
             if (pressed & ORBIS_PAD_BUTTON_LEFT) direction = -1;
             else if (pressed & ORBIS_PAD_BUTTON_RIGHT) direction = 1;
@@ -319,6 +343,7 @@ static void handle_events(void) {
                 case SDLK_ESCAPE: running = 0; break;
                 case SDLK_LEFT:
                 case SDLK_RIGHT:
+                    if (detail_open) break;
                     if (content_focus && (selected_nav == 0 || selected_nav == 1))
                         move_content(event.key.keysym.sym == SDLK_LEFT ? -1 : 1);
                     else if (!content_focus)
@@ -326,6 +351,7 @@ static void handle_events(void) {
                     break;
                 case SDLK_UP:
                 case SDLK_DOWN:
+                    if (detail_open) break;
                     if (content_focus && selected_nav >= 2)
                         move_content(event.key.keysym.sym == SDLK_UP ? -1 : 1);
                     else if (!content_focus)
