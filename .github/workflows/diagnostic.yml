@@ -1,0 +1,20 @@
+name: LunaPulse Actions Diagnostic
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnostic:
+    name: Verify GitHub Actions runner
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Confirm runner starts
+        run: |
+          echo "GitHub Actions runner started successfully."
+          echo "Commit: ${GITHUB_SHA}"
+          uname -a
