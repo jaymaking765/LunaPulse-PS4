@@ -89,7 +89,7 @@ $(GP4): stage-assets
 	@test -s "$@"
 
 $(PKG): $(GP4) | check-tools
-	@cd "$(BUILD_DIR)" && "$(PKG_TOOL)" pkg_build "$(GP4)" "$(BUILD_DIR)"
+	@cd "$(STAGE_DIR)" && "$(PKG_TOOL)" pkg_build "$(GP4)" "$(BUILD_DIR)"
 	@pkg_file="$$(find "$(BUILD_DIR)" -maxdepth 2 -type f -name '*.pkg' ! -name '$(APP_NAME).pkg' -print -quit)"; \
 	if [[ -z "$$pkg_file" || ! -s "$$pkg_file" ]]; then echo "LibOrbisPkg did not produce a PKG file"; exit 1; fi; \
 	cp "$$pkg_file" "$@"
