@@ -158,19 +158,23 @@ static void handle_dualshock4(void) {
     uint32_t pressed;
     int direction = 0;
 
-    if (pad_handle < 0 || scePadRead(pad_handle, &state, 1) < 0)
+    /* scePadRead returns the number of samples read; zero means no
+       fresh sample is available, so do not use an uninitialized state. */
+    if (pad_handle < 0 || scePadRead(pad_handle, &state, 1) <= 0)
         return;
 
     pressed = state.buttons & ~previous_pad_buttons;
     previous_pad_buttons = state.buttons;
 
-    if (pressed & (ORBIS_PAD_BUTTON_LEFT | ORBIS_PAD_BUTTON_UP))
+    /* The sidebar is vertical: map D-pad up/down and the left stick's
+       vertical axis only. Left/right must not change the selected row. */
+    if (pressed & ORBIS_PAD_BUTTON_UP)
         direction = -1;
-    else if (pressed & (ORBIS_PAD_BUTTON_RIGHT | ORBIS_PAD_BUTTON_DOWN))
+    else if (pressed & ORBIS_PAD_BUTTON_DOWN)
         direction = 1;
-    else if (state.leftStick.x < 72 || state.leftStick.y < 72)
+    else if (state.leftStick.y < 72)
         direction = -1;
-    else if (state.leftStick.x > 184 || state.leftStick.y > 184)
+    else if (state.leftStick.y > 184)
         direction = 1;
 
     if (direction != 0)
