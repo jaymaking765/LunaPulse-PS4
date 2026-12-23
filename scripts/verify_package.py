@@ -16,7 +16,7 @@ EXPECTED = {
 
 def read_sfo(path: Path) -> dict:
     data = path.read_bytes()
-    if len(data) < 20 or data[:4] != b"\\x00PSF":
+    if len(data) < 20 or data[:4] != b"\x00PSF":
         raise SystemExit("param.sfo has an invalid PSF header")
     key_off, data_off, count = struct.unpack_from("<III", data, 8)
     values = {}
@@ -24,13 +24,13 @@ def read_sfo(path: Path) -> dict:
         entry = 20 + i * 16
         key_rel, fmt, length, max_len, data_rel = struct.unpack_from("<HHIII", data, entry)
         key_start = key_off + key_rel
-        key_end = data.index(b"\\x00", key_start)
+        key_end = data.index(b"\x00", key_start)
         key = data[key_start:key_end].decode("utf-8")
         raw = data[data_off + data_rel:data_off + data_rel + length]
         if fmt == 0x0404:
             value = int.from_bytes(raw[:4], "little", signed=False)
         elif fmt in (0x0204, 0x0004):
-            value = raw.rstrip(b"\\x00").decode("utf-8")
+            value = raw.rstrip(b"\x00").decode("utf-8")
         else:
             value = raw
         values[key] = value
