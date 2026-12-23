@@ -16,7 +16,7 @@ LunaPulse is a **native PS4 homebrew application** for jailbroken PS4 systems. T
 
 ## Current implementation
 
-The current native application uses SDL2, OpenOrbis DualShock 4 input, a native AniList HTTPS transport, and a bounded AniList JSON parser. The Browse screen can request public trending metadata. The parser has host-side tests.
+The current native application uses SDL2, OpenOrbis DualShock 4 input, a native AniList HTTPS transport, and a bounded AniList JSON parser. The Browse screen can request public trending metadata. The parser has host-side tests covering title, cover URL, and wide hero-banner fields.
 
 The Home screen has been reworked for a 1920x1080 layout: a wide hero banner, centered navigation, three full-width quick-access cards, and two horizontal poster rows. Browse now uses a twelve-title grid. Text is rendered with the bundled Inter variable TrueType font using the native stb_truetype rasterizer; there is no browser or webview. Home and Browse fetch AniList trending metadata, twelve covers, and the first title's banner using the native HTTPS client. Compressed images are held only in bounded RAM buffers, decoded into SDL textures on the render thread, and never written to disk. Full schedule data, community functionality, and video playback are not yet complete. The layout work is being build-checked before a test package is offered. Pixel-for-pixel comparison against the original image still needs the reference image to be present for a direct visual check.
 
