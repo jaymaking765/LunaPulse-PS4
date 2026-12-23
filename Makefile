@@ -16,8 +16,10 @@ BUILD_DIR   := $(CURDIR)/build
 OBJ_DIR     := $(BUILD_DIR)/obj
 STAGE_DIR   := $(BUILD_DIR)/stage
 SYS_DIR     := $(STAGE_DIR)/sce_sys
-SOURCE      := src/main.c
-OBJECT      := $(OBJ_DIR)/main.o
+MAIN_SOURCE := src/main.c
+API_SOURCE  := src/anilist.c
+MAIN_OBJECT := $(OBJ_DIR)/main.o
+API_OBJECT  := $(OBJ_DIR)/anilist.o
 ELF         := $(BUILD_DIR)/$(APP_NAME).elf
 OELF        := $(BUILD_DIR)/$(APP_NAME).oelf
 EBOOT       := $(STAGE_DIR)/eboot.bin
@@ -25,7 +27,7 @@ PARAM_SFO   := $(SYS_DIR)/param.sfo
 GP4         := $(STAGE_DIR)/$(APP_NAME).gp4
 PKG         := $(BUILD_DIR)/$(APP_NAME).pkg
 
-LIBS        := -lc -lkernel -lc++ -lSceUserService -lSceVideoOut -lScePad -lSceSysmodule -lSceAudioOut -lSDL2
+LIBS        := -lc -lkernel -lc++ -lSceUserService -lSceVideoOut -lScePad -lSceSysmodule -lSceAudioOut -lSceNet -lSceSsl -lSceHttp -lSDL2
 CFLAGS      := --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -O2 -Wall -Wextra -isysroot $(TOOLCHAIN) -isystem $(TOOLCHAIN)/include -isystem $(TOOLCHAIN)/include/SDL2
 LDFLAGS     := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x --eh-frame-hdr -L$(TOOLCHAIN)/lib $(LIBS) $(TOOLCHAIN)/lib/crt1.o
 
@@ -48,11 +50,14 @@ $(OBJ_DIR):
 $(BUILD_DIR):
 	@mkdir -p "$@"
 
-$(OBJECT): $(SOURCE) | $(OBJ_DIR) check-tools
-	$(CC) $(CFLAGS) -c "$<" -o "$@"
+$(MAIN_OBJECT): $(MAIN_SOURCE) src/anilist.h | $(OBJ_DIR) check-tools
+	$(CC) $(CFLAGS) -c "$(MAIN_SOURCE)" -o "$@"
 
-$(ELF): $(OBJECT) | $(BUILD_DIR)
-	$(LD) "$<" -o "$@" $(LDFLAGS)
+$(API_OBJECT): $(API_SOURCE) src/anilist.h | $(OBJ_DIR) check-tools
+	$(CC) $(CFLAGS) -c "$(API_SOURCE)" -o "$@"
+
+$(ELF): $(MAIN_OBJECT) $(API_OBJECT) | $(BUILD_DIR)
+	$(LD) $(MAIN_OBJECT) $(API_OBJECT) -o "$@" $(LDFLAGS)
 
 $(EBOOT): $(ELF) | check-tools
 	@mkdir -p "$(STAGE_DIR)"

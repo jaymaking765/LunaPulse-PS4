@@ -1,0 +1,153 @@
+#include "anilist.h"
+
+#include <stdint.h>
+#include <string.h>
+
+#include <orbis/Http.h>
+#include <orbis/Net.h>
+#include <orbis/Ssl.h>
+#include <orbis/Sysmodule.h>
+
+/* Follow the OpenOrbis samples/net_http initialization sequence. Network
+   setup is lazy: merely launching LunaPulse does not initialize networking. */
+#define ANILIST_URL "https://graphql.anilist.co"
+#define ANILIST_AGENT "LunaPulse-PS4/1.0"
+#define NET_POOL_BYTES (4 * 1024)
+#define SSL_POOL_BYTES (128 * 1024)
+#define HTTP_POOL_BYTES (128 * 1024)
+#define RESPONSE_CHUNK_BYTES 4096
+
+static int net_pool_id = -1;
+static int ssl_context_id = -1;
+static int http_context_id = -1;
+
+static const char graphql_payload[] =
+    "{\"query\":\"query { Page(page: 1, perPage: 6) { media(type: ANIME, sort: TRENDING_DESC) { id title { romaji english } coverImage { large } episodes averageScore } } }\"}";
+
+static void close_request(int request_id, int connection_id, int template_id)
+{
+    if (request_id >= 0) sceHttpDeleteRequest(request_id);
+    if (connection_id >= 0) sceHttpDeleteConnection(connection_id);
+    if (template_id >= 0) sceHttpDeleteTemplate(template_id);
+}
+
+static int initialize_http(void)
+{
+    int result;
+
+    if (http_context_id >= 0) return 0;
+
+    if (sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_NET) < 0)
+        return -1;
+    if (sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_HTTP) < 0)
+        return -2;
+    if (sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_SSL) < 0)
+        return -3;
+
+    result = sceNetInit();
+    if (result < 0) return -4;
+
+    net_pool_id = sceNetPoolCreate("LunaPulseNet", NET_POOL_BYTES, 0);
+    if (net_pool_id < 0) return -5;
+
+    ssl_context_id = sceSslInit(SSL_POOL_BYTES);
+    if (ssl_context_id < 0) {
+        sceNetPoolDestroy(net_pool_id);
+        net_pool_id = -1;
+        return -6;
+    }
+
+    http_context_id = sceHttpInit(net_pool_id, ssl_context_id, HTTP_POOL_BYTES);
+    if (http_context_id < 0) {
+        sceSslTerm(ssl_context_id);
+        sceNetPoolDestroy(net_pool_id);
+        ssl_context_id = -1;
+        net_pool_id = -1;
+        return -7;
+    }
+    return 0;
+}
+
+int anilist_fetch_trending(char *response, size_t response_capacity,
+                           size_t *response_size)
+{
+    int result, template_id = -1, connection_id = -1, request_id = -1;
+    int status_code = 0;
+    size_t used = 0;
+    uint8_t chunk[RESPONSE_CHUNK_BYTES];
+
+    if (response_size) *response_size = 0;
+    if (!response || response_capacity < 2 || !response_size) return -20;
+    response[0] = '\0';
+
+    result = initialize_http();
+    if (result < 0) return result;
+
+    template_id = sceHttpCreateTemplate(http_context_id, ANILIST_AGENT,
+                                        ORBIS_HTTP_VERSION_1_1, 1);
+    if (template_id < 0) return -8;
+
+    /* Do not install a permissive SSL callback. The platform HTTP client
+       keeps its normal certificate and hostname verification behavior. */
+    connection_id = sceHttpCreateConnectionWithURL(template_id, ANILIST_URL, 1);
+    if (connection_id < 0) {
+        close_request(-1, -1, template_id);
+        return -9;
+    }
+
+    request_id = sceHttpCreateRequestWithURL(
+        connection_id, ORBIS_METHOD_POST, ANILIST_URL,
+        (uint64_t)(sizeof(graphql_payload) - 1));
+    if (request_id < 0) {
+        close_request(-1, connection_id, template_id);
+        return -10;
+    }
+
+    result = sceHttpAddRequestHeader(request_id, "Content-Type",
+                                     "application/json", 0);
+    if (result < 0) {
+        close_request(request_id, connection_id, template_id);
+        return -11;
+    }
+    result = sceHttpAddRequestHeader(request_id, "Accept",
+                                     "application/json", 0);
+    if (result < 0) {
+        close_request(request_id, connection_id, template_id);
+        return -12;
+    }
+
+    result = sceHttpSendRequest(request_id, graphql_payload,
+                                sizeof(graphql_payload) - 1);
+    if (result < 0) {
+        close_request(request_id, connection_id, template_id);
+        return -13;
+    }
+
+    result = sceHttpGetStatusCode(request_id, &status_code);
+    if (result < 0 || status_code != 200) {
+        close_request(request_id, connection_id, template_id);
+        return status_code > 0 ? -1000 - status_code : -14;
+    }
+
+    for (;;) {
+        int received = sceHttpReadData(request_id, chunk, sizeof(chunk));
+        if (received < 0) {
+            close_request(request_id, connection_id, template_id);
+            response[0] = '\0';
+            return -15;
+        }
+        if (received == 0) break;
+        if ((size_t)received >= response_capacity - used) {
+            close_request(request_id, connection_id, template_id);
+            response[0] = '\0';
+            return -16;
+        }
+        memcpy(response + used, chunk, (size_t)received);
+        used += (size_t)received;
+    }
+
+    response[used] = '\0';
+    *response_size = used;
+    close_request(request_id, connection_id, template_id);
+    return 0;
+}
