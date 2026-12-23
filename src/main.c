@@ -679,7 +679,7 @@ static void draw_ui(SDL_Renderer *renderer) {
 
     /* Controller legend at the bottom edge, as in the supplied concept. */
     fill(renderer, 0, 1078, SCREEN_W, 2, 34, 41, 50);
-    draw_text(renderer, 20, 1054, "X SELECT    O BACK    SQUARE WATCHLIST    L1/R1 OR L2/R2 SWITCH TAB",
+    draw_text(renderer, 20, 1054, "X SELECT    O BACK    SQUARE WATCHLIST    TRIANGLE/TOUCHPAD REFRESH",
               1, 174, 185, 199);
 }
 
@@ -913,13 +913,12 @@ int main(int argc, char **argv) {
         SDL_Log("LunaPulse: Inter font unavailable; text rendering disabled");
     load_watchlist();
     anilist_mutex = SDL_CreateMutex();
-    if (!anilist_mutex) {
+    if (!anilist_mutex)
         SDL_Log("LunaPulse: AniList mutex unavailable: %s", SDL_GetError());
-    } else {
-        /* Populate the Home hero and poster rows on first launch. The request
-           runs on the owned worker; no network call is made on the UI thread. */
-        request_anilist_refresh();
-    }
+
+    /* Do not start HTTPS or an SDL worker during launch. This keeps first
+       frame startup isolated while the PS4 crash is being diagnosed. The
+       user can start a refresh with Triangle/touchpad after the UI appears. */
     initialize_dualshock4();
 
     while (running) {
