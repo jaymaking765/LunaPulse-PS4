@@ -404,6 +404,10 @@ static void draw_ui(SDL_Renderer *renderer) {
                       "ALL   TV   MOVIE   OVA   ONA   SPECIAL",
                       2, 190, 201, 216);
             draw_text(renderer, 48, 286, "TRENDING FROM ANILIST", 2, 239, 243, 249);
+            if (!anilist_mutex) {
+                draw_text(renderer, 48, 340, "CATALOG WORKER UNAVAILABLE",
+                          2, 210, 170, 170);
+            } else {
             SDL_LockMutex(anilist_mutex);
             if (anilist_loading) {
                 draw_text(renderer, 48, 340, "LOADING ANIME CATALOG...", 2, 170, 183, 199);
@@ -438,6 +442,7 @@ static void draw_ui(SDL_Renderer *renderer) {
                 }
             }
             SDL_UnlockMutex(anilist_mutex);
+            }
             draw_text(renderer, 48, 1010, "TRIANGLE / R  REFRESH TRENDING",
                       1, 150, 163, 180);
         } else if (selected_nav == 2) {
