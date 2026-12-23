@@ -23,8 +23,8 @@ static int detail_open = 0;
 static int watchlist[3][6] = {{0}};
 static int running = 1;
 
-#define ANILIST_RESULT_CAP 6
-#define ANILIST_RESPONSE_CAP 32768
+#define ANILIST_RESULT_CAP 12
+#define ANILIST_RESPONSE_CAP 65536
 static SDL_mutex *anilist_mutex = NULL;
 static SDL_Thread *anilist_thread = NULL;
 static AnilistMedia anilist_items[ANILIST_RESULT_CAP];
