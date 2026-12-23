@@ -27,7 +27,7 @@ PARAM_SFO   := $(SYS_DIR)/param.sfo
 GP4         := $(STAGE_DIR)/$(APP_NAME).gp4
 PKG         := $(BUILD_DIR)/$(APP_NAME).pkg
 
-LIBS        := -lc -lkernel -lc++ -lSceUserService -lSceVideoOut -lScePad -lSceSysmodule -lSceAudioOut -lSceNet -lSceSsl -lSceHttp -lSDL2
+LIBS        := -lc -lkernel -lc++ -lSceUserService -lSceVideoOut -lScePad -lSceSysmodule -lSceAudioOut -lSceNet -lSceSsl -lSceHttp -lSDL2 -lSDL2_image
 CFLAGS      := --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -O2 -Wall -Wextra -isysroot $(TOOLCHAIN) -isystem $(TOOLCHAIN)/include -isystem $(TOOLCHAIN)/include/SDL2
 LDFLAGS     := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x --eh-frame-hdr -L$(TOOLCHAIN)/lib $(LIBS) $(TOOLCHAIN)/lib/crt1.o
 
@@ -43,6 +43,7 @@ check-tools:
 	@test -x "$(CREATE_GP4)" || { echo "create-gp4 not found"; exit 1; }
 	@test -x "$(PKG_TOOL)" || { echo "PkgTool.Core not found"; exit 1; }
 	@test -f "$(TOOLCHAIN)/lib/libSDL2.a" -o -f "$(TOOLCHAIN)/lib/libSDL2.so" || { echo "OpenOrbis SDL2 library missing"; exit 1; }
+	@test -f "$(TOOLCHAIN)/lib/libSDL2_image.a" -o -f "$(TOOLCHAIN)/lib/libSDL2_image.so" || { echo "OpenOrbis SDL2_image library missing"; exit 1; }
 
 $(OBJ_DIR):
 	@mkdir -p "$@"
