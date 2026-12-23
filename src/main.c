@@ -249,7 +249,6 @@ static int anilist_worker(void *unused) {
         anilist_count = parsed_count;
     }
     anilist_error = result;
-    anilist_loading = 0;
     SDL_UnlockMutex(anilist_mutex);
 
     /* Fetch only the six covers currently shown by Browse. Compressed bytes
@@ -276,6 +275,9 @@ static int anilist_worker(void *unused) {
             }
         }
     }
+    SDL_LockMutex(anilist_mutex);
+    anilist_loading = 0;
+    SDL_UnlockMutex(anilist_mutex);
     return 0;
 }
 
@@ -480,7 +482,7 @@ static void draw_ui(SDL_Renderer *renderer) {
                           2, 210, 170, 170);
             } else {
             SDL_LockMutex(anilist_mutex);
-            if (anilist_loading) {
+            if (anilist_loading && anilist_count == 0) {
                 draw_text(renderer, 48, 340, "LOADING ANIME CATALOG...", 2, 170, 183, 199);
             } else if (anilist_error != 0) {
                 draw_text(renderer, 48, 340, "CATALOG UNAVAILABLE - PRESS TRIANGLE TO RETRY",
@@ -516,7 +518,8 @@ static void draw_ui(SDL_Renderer *renderer) {
             }
             SDL_UnlockMutex(anilist_mutex);
             }
-            draw_text(renderer, 48, 1010, "TRIANGLE / R  REFRESH TRENDING",
+            draw_text(renderer, 48, 1010,
+                      anilist_loading ? "LOADING COVER ART..." : "TRIANGLE / R  REFRESH TRENDING",
                       1, 150, 163, 180);
         } else if (selected_nav == 2) {
             draw_text(renderer, 48, 190, "WEEKLY AIRING SCHEDULE", 2, 0, 168, 255);
