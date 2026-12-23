@@ -50,6 +50,9 @@ jobs:
           echo "Key toolchain files:"
           find "$OO_PS4_TOOLCHAIN" -maxdepth 6 -type f \\( -name clang -o -name ld.lld -o -name link.x -o -name create-fself -o -name create-gp4 \\) -print > "$RUNNER_TEMP/openorbis-key-files.txt"
           cat "$RUNNER_TEMP/openorbis-key-files.txt"
+          echo "Compiler, linker, SDL2, and linker-script archive paths:"
+          grep -Ei "clang|lld|link\\.x|SDL2|create-fself|create-gp4" "$RUNNER_TEMP/openorbis-archive-list.txt" > "$RUNNER_TEMP/openorbis-tool-paths.txt" || true
+          sed -n "1,160p" "$RUNNER_TEMP/openorbis-tool-paths.txt"
           echo "$OO_PS4_TOOLCHAIN" >> "$GITHUB_PATH"
           if [ -d "$OO_PS4_TOOLCHAIN/bin/linux" ]; then
             echo "$OO_PS4_TOOLCHAIN/bin/linux" >> "$GITHUB_PATH"
