@@ -15,6 +15,7 @@ static int selected_nav = 0;
 static int content_focus = 0;
 static int selected_item = 0;
 static int detail_open = 0;
+static int watchlist[3][6] = {{0}};
 static int running = 1;
 static Uint32 last_move = 0;
 static int pad_handle = -1;
@@ -119,6 +120,23 @@ static const char *selected_item_title(void) {
     return "MY WATCHLIST";
 }
 
+static int watchlist_count(void) {
+    int count = 0;
+    for (int section = 0; section < 3; ++section)
+        for (int item = 0; item < 6; ++item)
+            count += watchlist[section][item] != 0;
+    return count;
+}
+
+static int selected_item_saved(void) {
+    return selected_nav < 3 && watchlist[selected_nav][selected_item] != 0;
+}
+
+static void toggle_selected_watchlist(void) {
+    if (selected_nav < 3)
+        watchlist[selected_nav][selected_item] = !watchlist[selected_nav][selected_item];
+}
+
 static void move_content(int direction) {
     Uint32 now = SDL_GetTicks();
     if (now - last_move < 150) return;
@@ -203,7 +221,9 @@ static void draw_ui(SDL_Renderer *renderer) {
         fill(renderer, 1110, 285, 750, 520, 20, 29, 43);
         draw_text(renderer, 395, 345, "YOUR CORNER OF THE UNIVERSE", 2, 0, 168, 255);
         draw_text(renderer, 395, 430, "LOCAL WATCHLIST", 3, 235, 240, 248);
-        draw_text(renderer, 395, 510, "SAVED TITLES WILL APPEAR HERE", 1, 145, 160, 180);
+        char saved_count[32];
+        snprintf(saved_count, sizeof(saved_count), "SAVED TITLES: %d", watchlist_count());
+        draw_text(renderer, 395, 510, saved_count, 2, 145, 160, 180);
         if (content_focus && selected_item == 0)
             draw_outline(renderer, 347, 282, 736, 526, 0, 168, 255);
         draw_text(renderer, 1155, 345, "DISCOVER TOGETHER", 2, 0, 168, 255);
@@ -234,8 +254,10 @@ static void draw_ui(SDL_Renderer *renderer) {
         draw_text(renderer, 370, 365, "TITLE DATA WILL LOAD HERE", 2, 165, 177, 195);
         draw_text(renderer, 370, 470, "SYNOPSIS", 2, 0, 168, 255);
         draw_text(renderer, 370, 530, "DESCRIPTION NOT CONNECTED YET", 2, 165, 177, 195);
-        fill(renderer, 370, 680, 280, 72, 0, 105, 175);
-        draw_text(renderer, 405, 707, "ADD TO WATCHLIST", 2, 245, 249, 255);
+        fill(renderer, 370, 680, 330, 72, 0, 105, 175);
+        draw_text(renderer, 395, 707,
+                  selected_item_saved() ? "REMOVE FROM LIST" : "ADD TO WATCHLIST",
+                  2, 245, 249, 255);
         draw_text(renderer, 370, 920, "CIRCLE BACK", 2, 0, 168, 255);
     } else if (content_focus) {
         draw_text(renderer, 350, 995, "CONTENT SELECTED - CROSS OPEN DETAILS", 1, 0, 168, 255);
@@ -317,7 +339,7 @@ static void handle_dualshock4(void) {
 
     if (pressed & ORBIS_PAD_BUTTON_CROSS) {
         if (detail_open) {
-            SDL_Log("Watchlist action is not connected yet");
+            toggle_selected_watchlist();
         } else if (!content_focus) {
             content_focus = 1;
             selected_item = 0;
@@ -359,7 +381,7 @@ static void handle_events(void) {
                     break;
                 case SDLK_RETURN:
                 case SDLK_SPACE:
-                    if (detail_open) SDL_Log("Watchlist action is not connected yet");
+                    if (detail_open) toggle_selected_watchlist();
                     else if (!content_focus) { content_focus = 1; selected_item = 0; }
                     else detail_open = 1;
                     break;
