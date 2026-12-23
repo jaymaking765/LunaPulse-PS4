@@ -95,23 +95,69 @@ static void draw_ui(SDL_Renderer *renderer) {
     }
 
     draw_text(renderer, 350, 65, "YOUR UNIVERSE  /  HOME", 2, 151, 164, 182);
-    fill(renderer, 350, 125, 1510, 420, 19, 29, 45);
-    fill(renderer, 350, 125, 8, 420, 0, 168, 255);
-    draw_text(renderer, 405, 190, "FEATURED UNIVERSE", 2, 0, 168, 255);
-    draw_text(renderer, 405, 260, "FIND YOUR NEXT WORLD", 5, 245, 247, 252);
-    draw_text(renderer, 410, 350, "DISCOVER STORIES WORTH GETTING LOST IN",
-              2, 165, 177, 195);
-    fill(renderer, 405, 420, 230, 62, 0, 125, 205);
-    draw_text(renderer, 440, 442, "EXPLORE ANIME", 2, 255, 255, 255);
 
-    draw_text(renderer, 350, 610, "TRENDING NOW", 3, 244, 247, 252);
-    for (int i = 0; i < 5; ++i) {
-        int x = 350 + i * 300;
-        fill(renderer, x, 675, 260, 315, 20, 29, 43);
-        fill(renderer, x, 675, 260, 5,
-             i == 0 ? 0 : 30, i == 0 ? 168 : 47, i == 0 ? 255 : 64);
-        draw_text(renderer, x + 20, 720, "ANIME PICK", 2, 220, 230, 243);
-        draw_text(renderer, x + 20, 950, "OPEN DETAILS", 1, 0, 168, 255);
+    if (selected_nav == 0) {
+        fill(renderer, 350, 125, 1510, 420, 19, 29, 45);
+        fill(renderer, 350, 125, 8, 420, 0, 168, 255);
+        draw_text(renderer, 405, 190, "FEATURED UNIVERSE", 2, 0, 168, 255);
+        draw_text(renderer, 405, 260, "FIND YOUR NEXT WORLD", 5, 245, 247, 252);
+        draw_text(renderer, 410, 350, "DISCOVER STORIES WORTH GETTING LOST IN",
+                  2, 165, 177, 195);
+        fill(renderer, 405, 420, 230, 62, 0, 125, 205);
+        draw_text(renderer, 440, 442, "EXPLORE ANIME", 2, 255, 255, 255);
+        draw_text(renderer, 350, 610, "TRENDING NOW", 3, 244, 247, 252);
+        for (int i = 0; i < 5; ++i) {
+            int x = 350 + i * 300;
+            fill(renderer, x, 675, 260, 315, 20, 29, 43);
+            fill(renderer, x, 675, 260, 5,
+                 i == 0 ? 0 : 30, i == 0 ? 168 : 47, i == 0 ? 255 : 64);
+            draw_text(renderer, x + 20, 720, "ANIME PICK", 2, 220, 230, 243);
+            draw_text(renderer, x + 20, 950, "OPEN DETAILS", 1, 0, 168, 255);
+        }
+    } else if (selected_nav == 1) {
+        draw_text(renderer, 350, 150, "EXPLORE ANIME", 4, 245, 247, 252);
+        draw_text(renderer, 350, 220, "BROWSE YOUR NEXT FAVORITE", 2, 0, 168, 255);
+        fill(renderer, 350, 285, 1510, 82, 20, 29, 43);
+        draw_text(renderer, 385, 320, "SEARCH AND ANIME FILTERS", 2, 210, 220, 235);
+        for (int i = 0; i < 4; ++i) {
+            int x = 350 + i * 385;
+            fill(renderer, x, 410, 350, 470, 20, 29, 43);
+            draw_text(renderer, x + 24, 455, "DISCOVER", 2, 0, 168, 255);
+            draw_text(renderer, x + 24, 535, "ANIME COLLECTION", 2, 235, 240, 248);
+            draw_text(renderer, x + 24, 820, "ONLINE CATALOG IN WEB PREVIEW", 1, 145, 160, 180);
+        }
+    } else if (selected_nav == 2) {
+        draw_text(renderer, 350, 150, "WEEKLY AIR SCHEDULE", 4, 245, 247, 252);
+        draw_text(renderer, 350, 220, "UPCOMING EPISODES", 2, 0, 168, 255);
+        for (int i = 0; i < 6; ++i) {
+            int y = 285 + i * 112;
+            fill(renderer, 350, y, 1510, 92, 20, 29, 43);
+            draw_text(renderer, 385, y + 24, "DAY", 2, 0, 168, 255);
+            draw_text(renderer, 560, y + 24, "AIRING INFORMATION", 2, 225, 232, 242);
+            draw_text(renderer, 1500, y + 24, "ANI LIST", 1, 130, 148, 170);
+        }
+    } else if (selected_nav == 3) {
+        draw_text(renderer, 350, 150, "COMMUNITY HUB", 4, 245, 247, 252);
+        draw_text(renderer, 350, 220, "YOUR WATCHLIST AND ANIME DISCOVERY", 2, 0, 168, 255);
+        fill(renderer, 350, 285, 730, 520, 20, 29, 43);
+        fill(renderer, 1110, 285, 750, 520, 20, 29, 43);
+        draw_text(renderer, 395, 345, "YOUR CORNER OF THE UNIVERSE", 2, 0, 168, 255);
+        draw_text(renderer, 395, 430, "LOCAL WATCHLIST", 3, 235, 240, 248);
+        draw_text(renderer, 395, 510, "SAVED TITLES WILL APPEAR HERE", 1, 145, 160, 180);
+        draw_text(renderer, 1155, 345, "DISCOVER TOGETHER", 2, 0, 168, 255);
+        draw_text(renderer, 1155, 430, "COMMUNITY FEATURES", 3, 235, 240, 248);
+        draw_text(renderer, 1155, 510, "POSTING IS NOT CONNECTED YET", 1, 145, 160, 180);
+    } else {
+        draw_text(renderer, 350, 150, "YOUR PROFILE", 4, 245, 247, 252);
+        draw_text(renderer, 350, 220, "PERSONAL SPACE ON THIS DEVICE", 2, 0, 168, 255);
+        fill(renderer, 350, 285, 1510, 230, 20, 29, 43);
+        fill(renderer, 395, 330, 135, 135, 28, 66, 105);
+        draw_text(renderer, 435, 385, "LP", 4, 245, 249, 255);
+        draw_text(renderer, 575, 350, "LOCAL PROFILE", 3, 235, 240, 248);
+        draw_text(renderer, 575, 425, "PROFILE EDITING IS AVAILABLE IN WEB PREVIEW", 1, 145, 160, 180);
+        draw_text(renderer, 350, 590, "MY WATCHLIST", 3, 244, 247, 252);
+        fill(renderer, 350, 650, 1510, 270, 20, 29, 43);
+        draw_text(renderer, 395, 710, "YOUR SAVED ANIME WILL APPEAR HERE", 2, 145, 160, 180);
     }
     fill(renderer, 350, 1020, 1510, 2, 36, 45, 59);
     draw_text(renderer, 350, 1040, "ARROWS NAVIGATE    ENTER SELECT    ESC EXIT",
