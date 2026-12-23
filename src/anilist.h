@@ -9,4 +9,9 @@
 int anilist_fetch_trending(char *response, size_t response_capacity,
                            size_t *response_size);
 
+/* Download one AniList CDN cover into a caller-owned bounded buffer.
+   Only HTTPS URLs on the AniList image CDN are accepted. */
+int anilist_fetch_cover(const char *url, uint8_t *image, size_t image_capacity,
+                        size_t *image_size);
+
 #endif
