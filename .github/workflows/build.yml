@@ -37,15 +37,30 @@ jobs:
           curl --fail --location --retry 3 \
             "https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/${OO_TOOLCHAIN_VERSION}/toolchain-llvm-18.tar.gz" \
             --output "$RUNNER_TEMP/openorbis-toolchain.tar.gz"
+          echo "Archive top-level layout:"
+          tar -tzf "$RUNNER_TEMP/openorbis-toolchain.tar.gz" | head -60
           tar -xzf "$RUNNER_TEMP/openorbis-toolchain.tar.gz" -C "$OO_PS4_TOOLCHAIN" --strip-components=2
+          echo "Extracted directories:"
+          find "$OO_PS4_TOOLCHAIN" -maxdepth 3 -type d | sort | head -100
+          echo "Key toolchain files:"
+          find "$OO_PS4_TOOLCHAIN" -maxdepth 5 -type f \\( -name clang -o -name ld.lld -o -name link.x -o -name create-fself -o -name create-gp4 \\) -print
           echo "$OO_PS4_TOOLCHAIN" >> "$GITHUB_PATH"
-          echo "$OO_PS4_TOOLCHAIN/bin/linux" >> "$GITHUB_PATH"
-          chmod -R u+x "$OO_PS4_TOOLCHAIN/bin/linux"
-          test -f "$OO_PS4_TOOLCHAIN/link.x"
-          test -d "$OO_PS4_TOOLCHAIN/include"
-          test -d "$OO_PS4_TOOLCHAIN/lib"
-          test -x "$OO_PS4_TOOLCHAIN/bin/linux/clang"
-          test -x "$OO_PS4_TOOLCHAIN/bin/linux/ld.lld"
+          if [ -d "$OO_PS4_TOOLCHAIN/bin/linux" ]; then
+            echo "$OO_PS4_TOOLCHAIN/bin/linux" >> "$GITHUB_PATH"
+            chmod -R u+x "$OO_PS4_TOOLCHAIN/bin/linux"
+          fi
+          for required in link.x include lib; do
+            if [ ! -e "$OO_PS4_TOOLCHAIN/$required" ]; then
+              echo "::error::Missing expected SDK path: $OO_PS4_TOOLCHAIN/$required"
+              exit 1
+            fi
+          done
+          for tool in clang ld.lld; do
+            if [ ! -x "$OO_PS4_TOOLCHAIN/bin/linux/$tool" ]; then
+              echo "::error::Missing executable: $OO_PS4_TOOLCHAIN/bin/linux/$tool"
+              exit 1
+            fi
+          done
 
       - name: Install LibOrbisPkg
         shell: bash
