@@ -99,9 +99,9 @@ $(GP4): stage-assets
 $(PKG): $(GP4) | check-tools
 	@mkdir -p "$(BUILD_DIR)"
 	"$(PKG_TOOL)" pkg_build "$(GP4)" "$(BUILD_DIR)"
-	@pkg_file="$(find "$(BUILD_DIR)" -maxdepth 1 -type f -name '*.pkg' ! -name '$(APP_NAME).pkg' -print -quit)"; \
-	if [[ -z "$pkg_file" || ! -s "$pkg_file" ]]; then echo "LibOrbisPkg did not produce a PKG"; exit 1; fi; \
-	cp "$pkg_file" "$@"
+	@source_pkg="$(BUILD_DIR)/$(CONTENT_ID).pkg"; \
+	if [[ ! -s "$$source_pkg" ]]; then echo "LibOrbisPkg did not produce $$source_pkg"; exit 1; fi; \
+	cp "$$source_pkg" "$@"
 
 package: pkg
 
