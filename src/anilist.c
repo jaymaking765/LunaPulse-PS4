@@ -23,7 +23,7 @@ static int ssl_context_id = -1;
 static int http_context_id = -1;
 
 static const char graphql_payload[] =
-    "{\"query\":\"query { Page(page: 1, perPage: 6) { media(type: ANIME, sort: TRENDING_DESC) { id title { romaji english } coverImage { large } bannerImage episodes averageScore } } }\"}";
+    "{\"query\":\"query { Page(page: 1, perPage: 12) { media(type: ANIME, sort: TRENDING_DESC) { id title { romaji english } coverImage { large } bannerImage episodes averageScore } } }\"}";
 
 static void close_request(int request_id, int connection_id, int template_id)
 {
