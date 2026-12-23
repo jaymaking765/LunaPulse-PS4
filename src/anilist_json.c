@@ -54,18 +54,60 @@ static int parse_value(JParser *p, unsigned depth, size_t *out) {
             }
             if (parse_value(p, depth + 1, &child)) return -1;
             ws(p);
-            if (p->pos < p->len && p->s[p->pos] == ',') { p->pos++; ws(p); continue; }
+            if (p->pos < p->len && p->s[p->pos] == ',') {
+                p->pos++;
+                ws(p);
+                /* JSON does not allow trailing commas in objects or arrays. */
+                if (p->pos < p->len &&
+                    p->s[p->pos] == (type == J_OBJECT ? '}' : ']')) return -1;
+                continue;
+            }
             break;
         }
         if (p->pos >= p->len || p->s[p->pos++] != (type == J_OBJECT ? '}' : ']')) return -1;
         p->t[i].end = p->pos; p->t[i].next = p->count; *out = i; return 0;
     }
-    if (token(p, J_PRIMITIVE, &i)) return -1;
-    p->t[i].start = p->pos;
-    while (p->pos < p->len && !isspace((unsigned char)p->s[p->pos]) &&
-           p->s[p->pos] != ',' && p->s[p->pos] != ']' && p->s[p->pos] != '}') p->pos++;
-    if (p->pos == p->t[i].start) return -1;
-    p->t[i].end = p->pos; p->t[i].next = p->count; *out = i; return 0;
+    /* Validate JSON literals and number grammar instead of accepting any
+       non-delimiter text as a primitive (e.g. "truegarbage"). */
+    {
+        size_t start = p->pos;
+        if (c == 't' || c == 'f' || c == 'n') {
+            const char *literal = c == 't' ? "true" : (c == 'f' ? "false" : "null");
+            size_t literal_len = strlen(literal);
+            if (p->len - p->pos < literal_len ||
+                memcmp(p->s + p->pos, literal, literal_len) != 0) return -1;
+            p->pos += literal_len;
+        } else {
+            if (c == '-') p->pos++;
+            if (p->pos >= p->len) return -1;
+            if (p->s[p->pos] == '0') {
+                p->pos++;
+                if (p->pos < p->len && isdigit((unsigned char)p->s[p->pos])) return -1;
+            } else {
+                if (p->s[p->pos] < '1' || p->s[p->pos] > '9') return -1;
+                while (p->pos < p->len && isdigit((unsigned char)p->s[p->pos])) p->pos++;
+            }
+            if (p->pos < p->len && p->s[p->pos] == '.') {
+                p->pos++;
+                if (p->pos >= p->len || !isdigit((unsigned char)p->s[p->pos])) return -1;
+                while (p->pos < p->len && isdigit((unsigned char)p->s[p->pos])) p->pos++;
+            }
+            if (p->pos < p->len && (p->s[p->pos] == 'e' || p->s[p->pos] == 'E')) {
+                p->pos++;
+                if (p->pos < p->len && (p->s[p->pos] == '+' || p->s[p->pos] == '-')) p->pos++;
+                if (p->pos >= p->len || !isdigit((unsigned char)p->s[p->pos])) return -1;
+                while (p->pos < p->len && isdigit((unsigned char)p->s[p->pos])) p->pos++;
+            }
+        }
+        if (p->pos < p->len && !isspace((unsigned char)p->s[p->pos]) &&
+            p->s[p->pos] != ',' && p->s[p->pos] != ']' && p->s[p->pos] != '}') return -1;
+        if (token(p, J_PRIMITIVE, &i)) return -1;
+        p->t[i].start = start;
+        p->t[i].end = p->pos;
+        p->t[i].next = p->count;
+        *out = i;
+        return 0;
+    }
 }
 static int equal_string(const char *s, const JToken *t, const char *key) {
     size_t n = strlen(key);
