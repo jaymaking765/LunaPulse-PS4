@@ -48,7 +48,7 @@ jobs:
           find "$OO_PS4_TOOLCHAIN" -maxdepth 3 -type d | sort > "$RUNNER_TEMP/openorbis-dirs.txt"
           sed -n '1,100p' "$RUNNER_TEMP/openorbis-dirs.txt"
           echo "Key toolchain files:"
-          find "$OO_PS4_TOOLCHAIN" -maxdepth 6 -type f \\( -name clang -o -name ld.lld -o -name link.x -o -name create-fself -o -name create-gp4 \\) -print > "$RUNNER_TEMP/openorbis-key-files.txt"
+          find "$OO_PS4_TOOLCHAIN" -maxdepth 7 \( -name clang -o -name "clang-*" -o -name ld.lld -o -name "ld.lld-*" -o -name link.x -o -name create-fself -o -name create-gp4 \) -print > "$RUNNER_TEMP/openorbis-key-files.txt"
           cat "$RUNNER_TEMP/openorbis-key-files.txt"
           echo "Compiler, linker, SDL2, and linker-script archive paths:"
           grep -Ei "clang|lld|link\\.x|SDL2|create-fself|create-gp4" "$RUNNER_TEMP/openorbis-archive-list.txt" > "$RUNNER_TEMP/openorbis-tool-paths.txt" || true
