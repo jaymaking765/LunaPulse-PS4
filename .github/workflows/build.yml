@@ -25,7 +25,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y build-essential clang-18 lld-18 llvm-18 curl unzip zip python3 file
+          sudo apt-get install -y build-essential curl unzip zip python3 file
 
       - name: Install OpenOrbis PS4 Toolchain
         shell: bash
