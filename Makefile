@@ -15,7 +15,6 @@ ASSET_SOURCE   := $(ROOT)/web
 ASSET_STAGE    := $(STAGE_DIR)/assets
 SCE_SYS_STAGE  := $(STAGE_DIR)/sce_sys
 
-OO_PS4_TOOLCHAIN ?= $(OO_PS4_TOOLCHAIN)
 TOOLCHAIN      := $(OO_PS4_TOOLCHAIN)
 BIN_DIR        := $(TOOLCHAIN)/bin/linux
 CC             := $(BIN_DIR)/clang
