@@ -80,6 +80,7 @@ stage-assets: $(EBOOT) $(PARAM_SFO)
 	@mkdir -p "$(ASSET_DIR)" "$(STAGE_DIR)/sce_module"
 	@cp -R web/. "$(ASSET_DIR)/"
 	@cp sce_sys/icon0.png sce_sys/pic0.png "$(SYS_DIR)/"
+	@python3 scripts/prepare_assets.py "$(STAGE_DIR)"
 	@for module in libc.prx libSceFios2.prx; do \
 		if [ -f "$(TOOLCHAIN)/bin/data/modules/$module" ]; then cp "$(TOOLCHAIN)/bin/data/modules/$module" "$(STAGE_DIR)/sce_module/$module"; fi; \
 	done
