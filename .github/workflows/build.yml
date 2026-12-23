@@ -25,7 +25,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y build-essential curl unzip zip python3 python3-pil file clang lld
+          sudo apt-get install -y build-essential curl unzip zip python3 python3-pil file clang lld nodejs
 
       - name: Install OpenOrbis PS4 Toolchain
         shell: bash
@@ -107,6 +107,12 @@ jobs:
           export PATH="$OO_PS4_TOOLCHAIN/bin/linux:$OO_PS4_TOOLCHAIN:$PATH"
           make clean
           make pkg
+
+      - name: Validate frontend JavaScript
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check web/app.js
 
       - name: Verify PKG output
         shell: bash
