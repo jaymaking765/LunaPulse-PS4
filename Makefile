@@ -53,7 +53,7 @@ $(OBJECT): $(SOURCE) | $(OBJ_DIR) check-tools
 	$(CC) $(CFLAGS) -c "$<" -o "$@"
 
 $(ELF): $(OBJECT) | $(BUILD_DIR)
-	$(LD) $(LDFLAGS) -o "$@" "$<"
+	$(LD) "$<" -o "$@" $(LDFLAGS)
 
 $(EBOOT): $(ELF) | check-tools
 	@mkdir -p "$(STAGE_DIR)"
@@ -77,9 +77,12 @@ stage-assets: $(EBOOT) $(PARAM_SFO)
 	@test -f web/index.html || { echo "Missing web/index.html"; exit 1; }
 	@test -f sce_sys/icon0.png || { echo "Missing sce_sys/icon0.png"; exit 1; }
 	@test -f sce_sys/pic0.png || { echo "Missing sce_sys/pic0.png"; exit 1; }
-	@mkdir -p "$(ASSET_DIR)"
+	@mkdir -p "$(ASSET_DIR)" "$(STAGE_DIR)/sce_module"
 	@cp -R web/. "$(ASSET_DIR)/"
 	@cp sce_sys/icon0.png sce_sys/pic0.png "$(SYS_DIR)/"
+	@for module in libc.prx libSceFios2.prx; do \
+		if [[ -f "$(TOOLCHAIN)/bin/data/modules/$module" ]]; then cp "$(TOOLCHAIN)/bin/data/modules/$module" "$(STAGE_DIR)/sce_module/$module"; fi; \
+	done
 
 $(GP4): stage-assets
 	@cd "$(STAGE_DIR)" && "$(CREATE_GP4)" -out="$(GP4)" --content-id="$(CONTENT_ID)" --files "$$(find . -type f -printf '%P ')"
