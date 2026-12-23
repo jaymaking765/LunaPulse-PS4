@@ -38,7 +38,7 @@ typedef struct {
     size_t length;
     SDL_Texture *texture;
 } CoverSlot;
-static CoverSlot cover_slots[ANILIST_RESULT_CAP];
+static CoverSlot cover_slots[ANILIST_RESULT_CAP + 1];
 static Uint32 last_move = 0;
 static int pad_handle = -1;
 static uint32_t previous_pad_buttons = 0;
@@ -274,6 +274,23 @@ static int anilist_worker(void *unused) {
                 free(buffer);
             }
         }
+        if (parsed_count > 0 && parsed[0].banner_url[0]) {
+            uint8_t *banner = (uint8_t *)malloc(LP_COVER_MAX_BYTES);
+            size_t banner_size = 0;
+            if (banner && anilist_fetch_cover(parsed[0].banner_url, banner,
+                                               LP_COVER_MAX_BYTES,
+                                               &banner_size) == 0 &&
+                banner_size > 0) {
+                uint8_t *smaller = (uint8_t *)realloc(banner, banner_size);
+                if (smaller) banner = smaller;
+                SDL_LockMutex(anilist_mutex);
+                cover_slots[ANILIST_RESULT_CAP].bytes = banner;
+                cover_slots[ANILIST_RESULT_CAP].length = banner_size;
+                SDL_UnlockMutex(anilist_mutex);
+            } else {
+                free(banner);
+            }
+        }
     }
     SDL_LockMutex(anilist_mutex);
     anilist_loading = 0;
@@ -282,7 +299,7 @@ static int anilist_worker(void *unused) {
 }
 
 static void clear_cover_cache(void) {
-    for (size_t i = 0; i < ANILIST_RESULT_CAP; ++i) {
+    for (size_t i = 0; i < ANILIST_RESULT_CAP + 1; ++i) {
         if (cover_slots[i].texture) {
             SDL_DestroyTexture(cover_slots[i].texture);
             cover_slots[i].texture = NULL;
@@ -305,8 +322,26 @@ static void draw_cached_cover(SDL_Renderer *renderer, size_t index,
         cover_slots[index].bytes = NULL;
         cover_slots[index].length = 0;
     }
-    if (cover_slots[index].texture)
-        SDL_RenderCopy(renderer, cover_slots[index].texture, NULL, &destination);
+    if (cover_slots[index].texture) {
+        int texture_w = 0, texture_h = 0;
+        SDL_Rect source;
+        if (SDL_QueryTexture(cover_slots[index].texture, NULL, NULL,
+                             &texture_w, &texture_h) == 0 &&
+            texture_w > 0 && texture_h > 0) {
+            float source_aspect = (float)texture_w / (float)texture_h;
+            float dest_aspect = (float)width / (float)height;
+            source = (SDL_Rect){0, 0, texture_w, texture_h};
+            if (source_aspect > dest_aspect) {
+                source.w = (int)((float)texture_h * dest_aspect);
+                source.x = (texture_w - source.w) / 2;
+            } else {
+                source.h = (int)((float)texture_w / dest_aspect);
+                source.y = (texture_h - source.h) / 2;
+            }
+            SDL_RenderCopy(renderer, cover_slots[index].texture,
+                           &source, &destination);
+        }
+    }
 }
 
 static void request_anilist_refresh(void) {
