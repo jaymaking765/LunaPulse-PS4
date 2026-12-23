@@ -311,7 +311,7 @@ static void draw_cached_cover(SDL_Renderer *renderer, size_t index,
 
 static void request_anilist_refresh(void) {
     int already_loading;
-    if (selected_nav != 1 || !anilist_mutex) return;
+    if ((selected_nav != 0 && selected_nav != 1) || !anilist_mutex) return;
 
     SDL_LockMutex(anilist_mutex);
     already_loading = anilist_loading;
@@ -357,19 +357,32 @@ static void panel(SDL_Renderer *r, int x, int y, int w, int h,
     fill(r, x + w - 1, y, 1, h, 27, 33, 43);
 }
 
+static void draw_cached_cover(SDL_Renderer *renderer, size_t index,
+                              int x, int y, int width, int height);
+
 static void poster_card(SDL_Renderer *r, int x, int y, int w, int h,
                         int index, int selected, const char *title) {
-    (void)index;
-    /* Until the native cover downloader/decoder is integrated, keep the
-       artwork area empty rather than painting fake colored poster art. */
+    char live_title[ANILIST_TITLE_CAP];
+    const char *display_title = title;
     fill(r, x, y, w, h, 20, 24, 33);
+    if (index >= 0 && index < ANILIST_RESULT_CAP && anilist_mutex) {
+        SDL_LockMutex(anilist_mutex);
+        if ((size_t)index < anilist_count) {
+            const char *source = anilist_items[index].english[0]
+                ? anilist_items[index].english : anilist_items[index].romaji;
+            snprintf(live_title, sizeof(live_title), "%s", source);
+            display_title = live_title;
+        }
+        draw_cached_cover(r, (size_t)index, x, y, w, h);
+        SDL_UnlockMutex(anilist_mutex);
+    }
     if (selected) {
         draw_outline(r, x - 4, y - 4, w + 8, h + 8, 0, 168, 255);
         draw_outline(r, x - 2, y - 2, w + 4, h + 4, 0, 168, 255);
     } else {
         draw_outline(r, x, y, w, h, 35, 42, 54);
     }
-    draw_text(r, x + 3, y + h + 8, title, 1, 222, 226, 235);
+    draw_text(r, x + 3, y + h + 8, display_title, 1, 222, 226, 235);
 }
 
 static void draw_ui(SDL_Renderer *renderer) {
@@ -462,7 +475,7 @@ static void draw_ui(SDL_Renderer *renderer) {
                         content_focus && selected_item == i, popular[i]);
         draw_text(renderer, 44, 744, "TRENDING NOW", 2, 239, 243, 249);
         for (int i = 0; i < 10; ++i)
-            poster_card(renderer, 45 + i * 185, 773, 150, 140, i + 3,
+            poster_card(renderer, 45 + i * 185, 773, 150, 140, i + 10,
                         content_focus && selected_item == i + 10, trending[i]);
 
     } else {
