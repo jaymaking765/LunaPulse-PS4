@@ -60,6 +60,9 @@ $(OBJ_DIR)/anilist.o: src/anilist.c src/anilist.h | $(OBJ_DIR) check-tools
 $(OBJ_DIR)/anilist_json.o: src/anilist_json.c src/anilist_json.h | $(OBJ_DIR) check-tools
 	$(CC) $(CFLAGS) -c "$<" -o "$@"
 
+$(OBJ_DIR)/image_cache.o: src/image_cache.c src/image_cache.h | $(OBJ_DIR) check-tools
+	$(CC) $(CFLAGS) -c "$<" -o "$@"
+
 $(ELF): $(MAIN_OBJECT) $(API_OBJECTS) | $(BUILD_DIR)
 	$(LD) $(MAIN_OBJECT) $(API_OBJECTS) -o "$@" $(LDFLAGS)
 
