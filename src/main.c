@@ -432,86 +432,88 @@ static void draw_ui(SDL_Renderer *renderer) {
     };
     fill(renderer, 0, 0, SCREEN_W, SCREEN_H, 11, 13, 18);
 
-    /* Top navigation bar: reference uses a single horizontal strip. */
-    fill(renderer, 0, 0, SCREEN_W, 82, 11, 13, 18);
-    fill(renderer, 0, 80, SCREEN_W, 2, 20, 24, 33);
-    fill(renderer, 45, 30, 7, 27, 0, 151, 255);
-    fill(renderer, 53, 24, 7, 37, 0, 168, 255);
-    fill(renderer, 61, 28, 7, 28, 0, 105, 215);
-    draw_text(renderer, 86, 38, "LUNAPULSE", 2, 238, 243, 251);
+    /* Header: moon wordmark, centered primary tabs, utility actions. */
+    fill(renderer, 0, 0, SCREEN_W, 86, 11, 13, 18);
+    fill(renderer, 0, 84, SCREEN_W, 2, 20, 24, 33);
+    fill(renderer, 44, 23, 42, 42, 0, 168, 255);
+    fill(renderer, 54, 17, 34, 50, 11, 13, 18);
+    fill(renderer, 67, 29, 4, 20, 37, 104, 190);
+    draw_text(renderer, 101, 40, "LUNAPULSE", 2, 238, 243, 251);
+    static const int nav_x[NAV_COUNT] = {575, 730, 895, 1080, 1310};
+    static const int nav_w[NAV_COUNT] = {112, 120, 152, 184, 112};
     for (int i = 0; i < NAV_COUNT; ++i) {
-        int x = 355 + i * 145;
+        int x = nav_x[i], w = nav_w[i];
         if (i == selected_nav) {
-            fill(renderer, x, 22, 94, 46, 5, 23, 43);
-            draw_outline(renderer, x, 22, 94, 46, 0, 135, 255);
+            fill(renderer, x, 19, w, 48, 5, 23, 43);
+            draw_outline(renderer, x, 19, w, 48, 0, 135, 255);
+            fill(renderer, x + 14, 64, w - 28, 2, 0, 168, 255);
         }
-        draw_text(renderer, x + 18, 39, nav_labels[i], 2,
-                  i == selected_nav ? 232 : 190,
-                  i == selected_nav ? 243 : 197,
-                  i == selected_nav ? 255 : 210);
+        draw_text(renderer, x + 12, 38, nav_labels[i], 2,
+                  i == selected_nav ? 240 : 178,
+                  i == selected_nav ? 246 : 187,
+                  i == selected_nav ? 255 : 202);
     }
-    draw_text(renderer, 1065, 37, "O", 3, 220, 228, 239);
-    draw_text(renderer, 1120, 37, "!", 3, 220, 228, 239);
-    fill(renderer, 1170, 24, 42, 42, 20, 48, 77);
-    draw_outline(renderer, 1168, 22, 46, 46, 0, 168, 255);
-    draw_text(renderer, 1182, 37, "A", 2, 240, 245, 255);
+    draw_text(renderer, 1530, 36, "S", 3, 220, 228, 239);
+    draw_text(renderer, 1630, 36, "!", 3, 220, 228, 239);
+    fill(renderer, 1767, 20, 50, 50, 20, 48, 77);
+    draw_outline(renderer, 1765, 18, 54, 54, 0, 168, 255);
+    draw_text(renderer, 1785, 36, "A", 2, 240, 245, 255);
 
     if (selected_nav == 0) {
-        /* Wide cinematic hero. */
-        fill(renderer, 0, 82, SCREEN_W, 310, 11, 13, 18);
-        fill(renderer, 560, 82, 720, 310, 11, 13, 18);
-        fill(renderer, 870, 82, 420, 310, 11, 13, 18);
-        fill(renderer, 1280, 82, 420, 310, 11, 13, 18);
-        fill(renderer, 0, 350, SCREEN_W, 42, 11, 13, 18);
-        draw_text(renderer, 88, 116, "#1 IN ACTION", 1, 45, 151, 255);
-        draw_text(renderer, 88, 151, "SOLO LEVELING", 5, 245, 247, 252);
-        draw_text(renderer, 88, 202, "S1 - E1   IM USED TO IT", 2, 225, 231, 241);
-        draw_text(renderer, 88, 237, "THEY SAY WHATEVER DOESNT KILL YOU MAKES YOU STRONGER", 1, 168, 179, 195);
-        draw_text(renderer, 88, 258, "BUT THATS NOT THE CASE FOR THE WORLDS WEAKEST HUNTER", 1, 168, 179, 195);
-        draw_text(renderer, 88, 279, "AFTER BEING SLAUGHTERED IN A HIGH RANKING DUNGEON", 1, 168, 179, 195);
-        draw_text(renderer, 88, 300, "JINWOO RETURNS WITH A SYSTEM THAT ONLY HE CAN SEE", 1, 168, 179, 195);
-        fill(renderer, 88, 331, 168, 42, 0, 112, 237);
-        draw_text(renderer, 111, 347, "PLAY  WATCH NOW", 1, 255, 255, 255);
-        panel(renderer, 270, 331, 140, 42, 8, 11, 17);
-        draw_text(renderer, 296, 347, "MORE INFO", 1, 231, 237, 246);
-        draw_text(renderer, 566, 364, "<", 3, 225, 234, 246);
-        draw_text(renderer, 1198, 364, ">", 3, 225, 234, 246);
-        for (int i = 0; i < 5; ++i)
-            fill(renderer, 566 + i * 26, 376, 10, 10,
-                 i == 1 ? 0 : 73, i == 1 ? 142 : 83, i == 1 ? 255 : 94);
+        /* Full-bleed AniList hero banner with a left-to-right dark overlay. */
+        fill(renderer, 0, 86, SCREEN_W, 330, 11, 13, 18);
+        if (anilist_mutex) {
+            SDL_LockMutex(anilist_mutex);
+            draw_cached_cover(renderer, ANILIST_RESULT_CAP, 0, 86,
+                              SCREEN_W, 330);
+            SDL_UnlockMutex(anilist_mutex);
+        }
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        for (int x = 0; x < SCREEN_W; x += 8) {
+            Uint8 alpha = (Uint8)(232 - (x * 142 / SCREEN_W));
+            SDL_SetRenderDrawColor(renderer, 11, 13, 18, alpha);
+            SDL_Rect shade = {x, 86, 8, 330};
+            SDL_RenderFillRect(renderer, &shade);
+        }
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+        draw_text(renderer, 82, 119, "#1 IN ACTION", 2, 0, 168, 255);
+        draw_text(renderer, 82, 158, "SOLO LEVELING", 5, 245, 247, 252);
+        draw_text(renderer, 82, 219, "S1 - E1   IM USED TO IT", 2, 225, 231, 241);
+        draw_text(renderer, 82, 253, "THEY SAY WHATEVER DOESNT KILL YOU MAKES YOU STRONGER", 1, 205, 211, 221);
+        draw_text(renderer, 82, 274, "BUT THATS NOT THE CASE FOR THE WORLDS WEAKEST HUNTER", 1, 205, 211, 221);
+        draw_text(renderer, 82, 295, "AFTER BEING SLAUGHTERED IN A HIGH RANKING DUNGEON", 1, 205, 211, 221);
+        draw_text(renderer, 82, 316, "JINWOO RETURNS WITH A SYSTEM THAT ONLY HE CAN SEE", 1, 205, 211, 221);
+        fill(renderer, 82, 350, 190, 48, 0, 112, 237);
+        draw_text(renderer, 106, 368, "WATCH NOW", 2, 255, 255, 255);
+        panel(renderer, 290, 350, 160, 48, 8, 11, 17);
+        draw_text(renderer, 322, 368, "MORE INFO", 2, 231, 237, 246);
 
-        /* Continue watching, airing now, and season shortcut. */
-        panel(renderer, 43, 404, 368, 106, 8, 11, 17);
-        panel(renderer, 423, 404, 384, 106, 8, 11, 17);
-        panel(renderer, 819, 404, 383, 106, 8, 11, 17);
-        fill(renderer, 44, 405, 3, 104, 0, 139, 255);
-        fill(renderer, 54, 413, 91, 87, 21, 42, 65);
-        fill(renderer, 434, 413, 91, 87, 37, 61, 40);
-        fill(renderer, 830, 413, 112, 87, 42, 66, 93);
-        draw_text(renderer, 165, 426, "CONTINUE WATCHING", 2, 240, 243, 249);
-        draw_text(renderer, 165, 451, "S1 - E1", 1, 190, 200, 214);
-        draw_text(renderer, 165, 472, "SOLO LEVELING", 1, 215, 222, 233);
-        fill(renderer, 165, 491, 172, 4, 46, 54, 65);
-        fill(renderer, 165, 491, 57, 4, 0, 135, 255);
-        draw_text(renderer, 346, 487, "23M LEFT", 1, 142, 151, 166);
-        draw_text(renderer, 538, 426, "AIRING NOW", 2, 240, 243, 249);
-        draw_text(renderer, 538, 452, "EPISODE 7", 1, 190, 200, 214);
-        draw_text(renderer, 538, 474, "RISING OF THE SHIELD HERO", 1, 215, 222, 233);
-        fill(renderer, 538, 491, 165, 4, 46, 54, 65);
-        fill(renderer, 538, 491, 46, 4, 0, 135, 255);
-        draw_text(renderer, 710, 487, "19M LEFT", 1, 142, 151, 166);
-        draw_text(renderer, 965, 426, "THIS SEASON", 2, 240, 243, 249);
-        draw_text(renderer, 965, 455, "24 TITLES", 1, 190, 200, 214);
-        draw_text(renderer, 965, 482, "VIEW ALL", 1, 49, 151, 239);
+        /* Three evenly spaced quick-access cards spanning the full width. */
+        panel(renderer, 48, 430, 592, 104, 20, 24, 33);
+        panel(renderer, 664, 430, 592, 104, 20, 24, 33);
+        panel(renderer, 1280, 430, 592, 104, 20, 24, 33);
+        fill(renderer, 64, 442, 92, 80, 11, 13, 18);
+        fill(renderer, 680, 442, 92, 80, 11, 13, 18);
+        fill(renderer, 1296, 442, 92, 80, 11, 13, 18);
+        draw_text(renderer, 176, 449, "CONTINUE WATCHING", 2, 240, 243, 249);
+        draw_text(renderer, 176, 476, "SOLO LEVELING  S1 - E1", 1, 190, 200, 214);
+        fill(renderer, 176, 508, 300, 4, 46, 54, 65);
+        fill(renderer, 176, 508, 104, 4, 0, 168, 255);
+        draw_text(renderer, 792, 449, "AIRING NOW", 2, 240, 243, 249);
+        draw_text(renderer, 792, 476, "RISING OF THE SHIELD HERO", 1, 215, 222, 233);
+        draw_text(renderer, 792, 503, "EPISODE 7  -  NEW EPISODE", 1, 150, 163, 180);
+        draw_text(renderer, 1408, 449, "THIS SEASON", 2, 240, 243, 249);
+        draw_text(renderer, 1408, 476, "24 TITLES TO DISCOVER", 1, 215, 222, 233);
+        draw_text(renderer, 1408, 503, "VIEW SEASON", 1, 0, 168, 255);
 
-        draw_text(renderer, 44, 533, "POPULAR THIS SEASON", 2, 239, 243, 249);
-        for (int i = 0; i < 10; ++i)
-            poster_card(renderer, 45 + i * 185, 562, 150, 140, i,
+        draw_text(renderer, 48, 567, "POPULAR THIS SEASON", 2, 239, 243, 249);
+        for (int i = 0; i < 6; ++i)
+            poster_card(renderer, 48 + i * 300, 596, 180, 180, i,
                         content_focus && selected_item == i, popular[i]);
-        draw_text(renderer, 44, 744, "TRENDING NOW", 2, 239, 243, 249);
-        for (int i = 0; i < 10; ++i)
-            poster_card(renderer, 45 + i * 185, 773, 150, 140, i + 10,
-                        content_focus && selected_item == i + 10, trending[i]);
+        draw_text(renderer, 48, 806, "TRENDING NOW", 2, 239, 243, 249);
+        for (int i = 0; i < 6; ++i)
+            poster_card(renderer, 48 + i * 300, 835, 180, 180, i + 6,
+                        content_focus && selected_item == i + 6, trending[i]);
 
     } else {
         /* Secondary destinations occupy the full screen. They are not
