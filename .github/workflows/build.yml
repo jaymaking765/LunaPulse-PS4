@@ -25,7 +25,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y build-essential curl unzip zip python3 file
+          sudo apt-get install -y build-essential curl unzip zip python3 file clang lld
 
       - name: Install OpenOrbis PS4 Toolchain
         shell: bash
@@ -64,12 +64,16 @@ jobs:
               exit 1
             fi
           done
-          for tool in clang ld.lld; do
-            if [ ! -x "$OO_PS4_TOOLCHAIN/bin/linux/$tool" ]; then
-              echo "::error::Missing executable: $OO_PS4_TOOLCHAIN/bin/linux/$tool"
-              exit 1
-            fi
-          done
+          # The OpenOrbis archive provides the PS4 sysroot, SDL2, linker script,
+          # and packaging helpers; use the runner's LLVM binaries for compilation.
+          command -v clang
+          command -v ld.lld
+          ln -sf "$(command -v clang)" "$OO_PS4_TOOLCHAIN/bin/linux/clang"
+          ln -sf "$(command -v ld.lld)" "$OO_PS4_TOOLCHAIN/bin/linux/ld.lld"
+          test -x "$OO_PS4_TOOLCHAIN/bin/linux/clang"
+          test -x "$OO_PS4_TOOLCHAIN/bin/linux/ld.lld"
+          test -f "$OO_PS4_TOOLCHAIN/lib/libSDL2.a"
+          test -f "$OO_PS4_TOOLCHAIN/link.x"
 
       - name: Install LibOrbisPkg
         shell: bash
