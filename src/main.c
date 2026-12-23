@@ -24,6 +24,7 @@ static int running = 1;
 #define ANILIST_RESULT_CAP 6
 #define ANILIST_RESPONSE_CAP 32768
 static SDL_mutex *anilist_mutex = NULL;
+static SDL_Thread *anilist_thread = NULL;
 static AnilistMedia anilist_items[ANILIST_RESULT_CAP];
 static size_t anilist_count = 0;
 static int anilist_loading = 0;
@@ -244,27 +245,33 @@ static int anilist_worker(void *unused) {
 }
 
 static void request_anilist_refresh(void) {
-    SDL_Thread *thread;
+    int already_loading;
     if (selected_nav != 1 || !anilist_mutex) return;
+
     SDL_LockMutex(anilist_mutex);
-    if (anilist_loading) {
-        SDL_UnlockMutex(anilist_mutex);
-        return;
+    already_loading = anilist_loading;
+    if (!already_loading) {
+        anilist_loading = 1;
+        anilist_error = 0;
     }
-    anilist_loading = 1;
-    anilist_error = 0;
     SDL_UnlockMutex(anilist_mutex);
-    thread = SDL_CreateThread(anilist_worker, "LunaPulseAniList", NULL);
-    if (!thread) {
+    if (already_loading) return;
+
+    /* Reap a completed worker before replacing its handle. Keeping ownership
+       lets shutdown join the worker before SDL synchronization is destroyed. */
+    if (anilist_thread) {
+        SDL_WaitThread(anilist_thread, NULL);
+        anilist_thread = NULL;
+    }
+
+    anilist_thread = SDL_CreateThread(anilist_worker, "LunaPulseAniList", NULL);
+    if (!anilist_thread) {
         SDL_LockMutex(anilist_mutex);
         anilist_loading = 0;
         anilist_error = -200;
         SDL_UnlockMutex(anilist_mutex);
         SDL_Log("LunaPulse: could not start AniList worker: %s", SDL_GetError());
-        return;
     }
-    /* Do not block the render loop or application exit waiting on network I/O. */
-    SDL_DetachThread(thread);
 }
 
 static void move_content(int direction) {
@@ -691,9 +698,19 @@ int main(int argc, char **argv) {
 
     if (pad_handle >= 0)
         scePadClose(pad_handle);
-    /* The detached fetch worker may still be completing a network read.
-       Leave its small mutex alive until process exit rather than destroying
-       synchronization state underneath a worker that may still use it. */
+
+    /* Join the owned worker before releasing its mutex or shutting SDL down.
+       This prevents a detached network thread from touching destroyed SDL
+       synchronization state during application exit. */
+    if (anilist_thread) {
+        SDL_WaitThread(anilist_thread, NULL);
+        anilist_thread = NULL;
+    }
+    if (anilist_mutex) {
+        SDL_DestroyMutex(anilist_mutex);
+        anilist_mutex = NULL;
+    }
+
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
     SDL_Quit();
