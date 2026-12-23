@@ -8,7 +8,7 @@ static void test_valid_response(void)
     const char *json =
         "{\"data\":{\"Page\":{\"media\":["
         "{\"id\":101,\"title\":{\"romaji\":\"A \\u0026 B\",\"english\":\"A & B\"},"
-        "\"coverImage\":{\"large\":\"https://img.test/a.jpg\"},\"episodes\":12,\"averageScore\":87},"
+        "\"coverImage\":{\"large\":\"https://img.test/a.jpg\"},\"bannerImage\":\"https://img.test/banner.jpg\",\"episodes\":12,\"averageScore\":87},"
         "{\"id\":102,\"title\":{\"romaji\":\"Second\",\"english\":null},"
         "\"coverImage\":{\"large\":null},\"episodes\":null,\"averageScore\":null}]}}}";
     AnilistMedia out[6];
