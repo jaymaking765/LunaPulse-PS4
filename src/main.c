@@ -154,9 +154,11 @@ int main(int argc, char **argv) {
         return 1;
     }
 
+    /* Match the OpenOrbis SDL2 sample: use a window surface rather than
+       relying on fullscreen renderer presentation behavior. */
     SDL_Window *window = SDL_CreateWindow(
-        "LunaPulse", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-        SCREEN_W, SCREEN_H, SDL_WINDOW_FULLSCREEN
+        "LunaPulse", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
+        SCREEN_W, SCREEN_H, 0
     );
     if (!window) {
         SDL_Log("LunaPulse: window creation failed: %s", SDL_GetError());
@@ -164,23 +166,32 @@ int main(int argc, char **argv) {
         return 2;
     }
 
-    /* Software rendering avoids relying on an unverified accelerated driver. */
-    SDL_Renderer *renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
-    if (!renderer) {
-        SDL_Log("LunaPulse: software renderer creation failed: %s", SDL_GetError());
+    /* This is the surface-renderer sequence used by OpenOrbis' own SDL2
+       sample: SDL_GetWindowSurface + SDL_CreateSoftwareRenderer. */
+    SDL_Surface *window_surface = SDL_GetWindowSurface(window);
+    if (!window_surface) {
+        SDL_Log("LunaPulse: window surface unavailable: %s", SDL_GetError());
         SDL_DestroyWindow(window);
         SDL_Quit();
         return 3;
     }
 
-    if (SDL_RenderSetLogicalSize(renderer, SCREEN_W, SCREEN_H) != 0) {
-        SDL_Log("LunaPulse: logical display setup failed: %s", SDL_GetError());
+    SDL_Renderer *renderer = SDL_CreateSoftwareRenderer(window_surface);
+    if (!renderer) {
+        SDL_Log("LunaPulse: software surface renderer creation failed: %s", SDL_GetError());
+        SDL_DestroyWindow(window);
+        SDL_Quit();
+        return 4;
     }
 
     while (running) {
         handle_events();
         draw_ui(renderer);
-        SDL_RenderPresent(renderer);
+        /* OpenOrbis SDL2 sample presents surface-renderer output this way. */
+        if (SDL_UpdateWindowSurface(window) != 0) {
+            SDL_Log("LunaPulse: window surface update failed: %s", SDL_GetError());
+            running = 0;
+        }
         SDL_Delay(33);
     }
 
