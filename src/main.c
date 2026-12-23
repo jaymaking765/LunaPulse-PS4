@@ -291,10 +291,11 @@ static void clear_cover_cache(void) {
     }
 }
 
+/* Called while draw_ui owns anilist_mutex, so the worker cannot replace
+   this slot during decode or texture presentation. */
 static void draw_cached_cover(SDL_Renderer *renderer, size_t index,
                               int x, int y, int width, int height) {
     SDL_Rect destination = {x, y, width, height};
-    SDL_LockMutex(anilist_mutex);
     if (!cover_slots[index].texture && cover_slots[index].bytes) {
         cover_slots[index].texture = lp_image_texture_from_memory(
             renderer, cover_slots[index].bytes, cover_slots[index].length);
@@ -304,7 +305,6 @@ static void draw_cached_cover(SDL_Renderer *renderer, size_t index,
     }
     if (cover_slots[index].texture)
         SDL_RenderCopy(renderer, cover_slots[index].texture, NULL, &destination);
-    SDL_UnlockMutex(anilist_mutex);
 }
 
 static void request_anilist_refresh(void) {
