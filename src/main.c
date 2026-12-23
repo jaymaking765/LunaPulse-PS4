@@ -275,149 +275,193 @@ static void move_content(int direction) {
     selected_item = (selected_item + direction + count) % count;
 }
 
+static void panel(SDL_Renderer *r, int x, int y, int w, int h,
+                       Uint8 red, Uint8 green, Uint8 blue) {
+    fill(r, x, y, w, h, red, green, blue);
+    fill(r, x, y, w, 1, 35, 42, 54);
+    fill(r, x, y + h - 1, w, 1, 27, 33, 43);
+    fill(r, x, y, 1, h, 35, 42, 54);
+    fill(r, x + w - 1, y, 1, h, 27, 33, 43);
+}
+
+static void poster_card(SDL_Renderer *r, int x, int y, int w, int h,
+                        int index, int selected, const char *title) {
+    static const Uint8 colors[10][3] = {
+        {22,48,79},{74,57,39},{77,88,105},{44,79,68},{52,57,66},
+        {88,48,46},{37,75,77},{69,81,103},{81,56,93},{91,65,48}
+    };
+    const Uint8 *c = colors[index % 10];
+    fill(r, x, y, w, h, c[0], c[1], c[2]);
+    /* Abstract layered artwork until native cover-image decoding is added. */
+    fill(r, x + 5, y + 8, w - 10, h / 3, (Uint8)(c[0] + 8), (Uint8)(c[1] + 8), (Uint8)(c[2] + 10));
+    fill(r, x + 10, y + h / 3, w - 20, h / 3, (Uint8)(c[0] / 2), (Uint8)(c[1] / 2), (Uint8)(c[2] / 2));
+    fill(r, x + 4, y + h - 18, w - 8, 14, 8, 11, 17);
+    if (selected) draw_outline(r, x - 4, y - 4, w + 8, h + 8, 0, 142, 255);
+    draw_text(r, x + 3, y + h + 8, title, 1, 222, 226, 235);
+}
+
 static void draw_ui(SDL_Renderer *renderer) {
-    fill(renderer, 0, 0, SCREEN_W, SCREEN_H, 11, 13, 18);
-    fill(renderer, 0, 0, 286, SCREEN_H, 14, 17, 24);
-    fill(renderer, 284, 0, 2, SCREEN_H, 30, 39, 53);
+    static const char *popular[] = {
+        "SOLO LEVELING","MASHLE","FRIEREN","APOTHECARY","KAIJU NO 8",
+        "DEMON SLAYER","WIND BREAKER","REINCARNATED","JELLYFISH","HERO ACADEMIA"
+    };
+    static const char *trending[] = {
+        "ONE PIECE","JUJUTSU KAISEN","ATTACK ON TITAN","SPY X FAMILY",
+        "CHAINSAW MAN","DRAGON BALL","BLACK CLOVER","TOKYO REVENGERS",
+        "BLUE LOCK","RE ZERO"
+    };
+    static const char *days[] = {"MON","TUE","WED","THU","FRI","SAT","SUN"};
+    fill(renderer, 0, 0, SCREEN_W, SCREEN_H, 5, 7, 11);
 
-    draw_text(renderer, 48, 55, "LUNAPULSE", 4, 242, 247, 255);
-    draw_text(renderer, 65, 120, "YOUR ANIME UNIVERSE", 1, 0, 168, 255);
-
+    /* Top navigation bar: reference uses a single horizontal strip. */
+    fill(renderer, 0, 0, SCREEN_W, 82, 3, 5, 9);
+    fill(renderer, 0, 80, SCREEN_W, 2, 18, 25, 35);
+    fill(renderer, 45, 30, 7, 27, 0, 151, 255);
+    fill(renderer, 53, 24, 7, 37, 0, 168, 255);
+    fill(renderer, 61, 28, 7, 28, 0, 105, 215);
+    draw_text(renderer, 86, 38, "LUNAPULSE", 2, 238, 243, 251);
     for (int i = 0; i < NAV_COUNT; ++i) {
-        int y = 220 + i * 78;
+        int x = 355 + i * 145;
         if (i == selected_nav) {
-            fill(renderer, 22, y - 18, 240, 58, 7, 51, 78);
-            fill(renderer, 22, y - 18, 4, 58, 0, 168, 255);
+            fill(renderer, x, 22, 94, 46, 5, 23, 43);
+            draw_outline(renderer, x, 22, 94, 46, 0, 135, 255);
         }
-        draw_text(renderer, 65, y, nav_labels[i], 2,
-                  i == selected_nav ? 245 : 132,
-                  i == selected_nav ? 249 : 145,
-                  i == selected_nav ? 255 : 163);
+        draw_text(renderer, x + 18, 39, nav_labels[i], 2,
+                  i == selected_nav ? 232 : 190,
+                  i == selected_nav ? 243 : 197,
+                  i == selected_nav ? 255 : 210);
     }
-
-    draw_text(renderer, 350, 65, "YOUR UNIVERSE  /", 2, 151, 164, 182);
-    draw_text(renderer, 650, 65, nav_labels[selected_nav], 2, 0, 168, 255);
+    draw_text(renderer, 1065, 37, "O", 3, 220, 228, 239);
+    draw_text(renderer, 1120, 37, "!", 3, 220, 228, 239);
+    fill(renderer, 1170, 24, 42, 42, 20, 48, 77);
+    draw_outline(renderer, 1168, 22, 46, 46, 0, 145, 255);
+    draw_text(renderer, 1182, 37, "A", 2, 240, 245, 255);
 
     if (selected_nav == 0) {
-        fill(renderer, 350, 125, 1510, 420, 19, 29, 45);
-        fill(renderer, 350, 125, 8, 420, 0, 168, 255);
-        draw_text(renderer, 405, 190, "FEATURED UNIVERSE", 2, 0, 168, 255);
-        draw_text(renderer, 405, 260, "FIND YOUR NEXT WORLD", 5, 245, 247, 252);
-        draw_text(renderer, 410, 350, "DISCOVER STORIES WORTH GETTING LOST IN",
-                  2, 165, 177, 195);
-        fill(renderer, 405, 420, 230, 62, 0, 125, 205);
-        draw_text(renderer, 440, 442, "EXPLORE ANIME", 2, 255, 255, 255);
-        draw_text(renderer, 350, 610, "TRENDING NOW", 3, 244, 247, 252);
-        for (int i = 0; i < 5; ++i) {
-            int x = 350 + i * 300;
-            fill(renderer, x, 675, 260, 315, 20, 29, 43);
-            fill(renderer, x, 675, 260, 5,
-                 i == 0 ? 0 : 30, i == 0 ? 168 : 47, i == 0 ? 255 : 64);
-            draw_text(renderer, x + 20, 720, "ANIME PICK", 2, 220, 230, 243);
-            draw_text(renderer, x + 20, 950, "OPEN DETAILS", 1, 0, 168, 255);
-            if (content_focus && selected_item == i)
-                draw_outline(renderer, x - 3, 672, 266, 321, 0, 168, 255);
-        }
-    } else if (selected_nav == 1) {
-        draw_text(renderer, 350, 150, "EXPLORE ANIME", 4, 245, 247, 252);
-        draw_text(renderer, 350, 220, "BROWSE YOUR NEXT FAVORITE", 2, 0, 168, 255);
-        fill(renderer, 350, 285, 1510, 82, 20, 29, 43);
-        draw_text(renderer, 385, 320, "SEARCH AND ANIME FILTERS", 2, 210, 220, 235);
-        if (anilist_mutex) SDL_LockMutex(anilist_mutex);
-        for (int i = 0; i < 4; ++i) {
-            int x = 350 + i * 385;
-            fill(renderer, x, 410, 350, 470, 20, 29, 43);
-            if ((size_t)i < anilist_count) {
-                const char *title = anilist_items[i].english[0]
-                    ? anilist_items[i].english : anilist_items[i].romaji;
-                char meta[64], short_title[36];
-                snprintf(short_title, sizeof(short_title), "%.30s", title);
-                draw_text(renderer, x + 24, 455, "ANILIST TRENDING", 1, 0, 168, 255);
-                draw_text(renderer, x + 24, 510, short_title, 2, 235, 240, 248);
-                snprintf(meta, sizeof(meta), "EPISODES %d", anilist_items[i].episodes);
-                draw_text(renderer, x + 24, 760, meta, 1, 160, 174, 194);
-                snprintf(meta, sizeof(meta), "SCORE %d", anilist_items[i].average_score);
-                draw_text(renderer, x + 24, 795, meta, 1, 160, 174, 194);
-            } else {
-                draw_text(renderer, x + 24, 455, "DISCOVER", 2, 0, 168, 255);
-                draw_text(renderer, x + 24, 535, "ANIME COLLECTION", 2, 235, 240, 248);
-                draw_text(renderer, x + 24, 820, "PRESS TRIANGLE TO LOAD", 1, 145, 160, 180);
-            }
-            if (content_focus && selected_item == i)
-                draw_outline(renderer, x - 3, 407, 356, 476, 0, 168, 255);
-        }
-        if (anilist_loading)
-            draw_text(renderer, 350, 910, "LOADING ANILIST...", 2, 0, 168, 255);
-        else if (anilist_error)
-            draw_text(renderer, 350, 910, "ANILIST FAILED - TRIANGLE TO RETRY", 2, 255, 145, 120);
-        else if (anilist_count > 0)
-            draw_text(renderer, 350, 910, "LIVE TRENDING DATA LOADED", 2, 0, 190, 145);
-        else
-            draw_text(renderer, 350, 910, "PRESS TRIANGLE TO LOAD LIVE TRENDING ANIME", 2, 145, 160, 180);
-        if (anilist_mutex) SDL_UnlockMutex(anilist_mutex);
-    } else if (selected_nav == 2) {
-        draw_text(renderer, 350, 150, "WEEKLY AIR SCHEDULE", 4, 245, 247, 252);
-        draw_text(renderer, 350, 220, "UPCOMING EPISODES", 2, 0, 168, 255);
-        for (int i = 0; i < 6; ++i) {
-            int y = 285 + i * 112;
-            fill(renderer, 350, y, 1510, 92, 20, 29, 43);
-            draw_text(renderer, 385, y + 24, "DAY", 2, 0, 168, 255);
-            draw_text(renderer, 560, y + 24, "AIRING INFORMATION", 2, 225, 232, 242);
-            draw_text(renderer, 1500, y + 24, "ANI LIST", 1, 130, 148, 170);
-            if (content_focus && selected_item == i)
-                draw_outline(renderer, 347, y - 3, 1516, 98, 0, 168, 255);
-        }
-    } else if (selected_nav == 3) {
-        draw_text(renderer, 350, 150, "COMMUNITY HUB", 4, 245, 247, 252);
-        draw_text(renderer, 350, 220, "YOUR WATCHLIST AND ANIME DISCOVERY", 2, 0, 168, 255);
-        fill(renderer, 350, 285, 730, 520, 20, 29, 43);
-        fill(renderer, 1110, 285, 750, 520, 20, 29, 43);
-        draw_text(renderer, 395, 345, "YOUR CORNER OF THE UNIVERSE", 2, 0, 168, 255);
-        draw_text(renderer, 395, 430, "LOCAL WATCHLIST", 3, 235, 240, 248);
-        char saved_count[32];
-        snprintf(saved_count, sizeof(saved_count), "SAVED TITLES: %d", watchlist_count());
-        draw_text(renderer, 395, 510, saved_count, 2, 145, 160, 180);
-        if (content_focus && selected_item == 0)
-            draw_outline(renderer, 347, 282, 736, 526, 0, 168, 255);
-        draw_text(renderer, 1155, 345, "DISCOVER TOGETHER", 2, 0, 168, 255);
-        draw_text(renderer, 1155, 430, "COMMUNITY FEATURES", 3, 235, 240, 248);
-        draw_text(renderer, 1155, 510, "POSTING IS NOT CONNECTED YET", 1, 145, 160, 180);
-        if (content_focus && selected_item == 1)
-            draw_outline(renderer, 1107, 282, 756, 526, 0, 168, 255);
+        /* Wide cinematic hero. */
+        fill(renderer, 0, 82, SCREEN_W, 310, 8, 13, 23);
+        fill(renderer, 560, 82, 720, 310, 11, 23, 43);
+        fill(renderer, 870, 82, 420, 310, 8, 34, 73);
+        fill(renderer, 1280, 82, 420, 310, 5, 18, 38);
+        fill(renderer, 0, 350, SCREEN_W, 42, 5, 7, 11);
+        draw_text(renderer, 88, 116, "#1 IN ACTION", 1, 45, 151, 255);
+        draw_text(renderer, 88, 151, "SOLO LEVELING", 5, 245, 247, 252);
+        draw_text(renderer, 88, 202, "S1 - E1   IM USED TO IT", 2, 225, 231, 241);
+        draw_text(renderer, 88, 237, "THEY SAY WHATEVER DOESNT KILL YOU MAKES YOU STRONGER", 1, 168, 179, 195);
+        draw_text(renderer, 88, 258, "BUT THATS NOT THE CASE FOR THE WORLDS WEAKEST HUNTER", 1, 168, 179, 195);
+        draw_text(renderer, 88, 279, "AFTER BEING SLAUGHTERED IN A HIGH RANKING DUNGEON", 1, 168, 179, 195);
+        draw_text(renderer, 88, 300, "JINWOO RETURNS WITH A SYSTEM THAT ONLY HE CAN SEE", 1, 168, 179, 195);
+        fill(renderer, 88, 331, 168, 42, 0, 112, 237);
+        draw_text(renderer, 111, 347, "PLAY  WATCH NOW", 1, 255, 255, 255);
+        panel(renderer, 270, 331, 140, 42, 8, 11, 17);
+        draw_text(renderer, 296, 347, "MORE INFO", 1, 231, 237, 246);
+        draw_text(renderer, 566, 364, "<", 3, 225, 234, 246);
+        draw_text(renderer, 1198, 364, ">", 3, 225, 234, 246);
+        for (int i = 0; i < 5; ++i)
+            fill(renderer, 566 + i * 26, 376, 10, 10,
+                 i == 1 ? 0 : 73, i == 1 ? 142 : 83, i == 1 ? 255 : 94);
+
+        /* Continue watching, airing now, and season shortcut. */
+        panel(renderer, 43, 404, 368, 106, 8, 11, 17);
+        panel(renderer, 423, 404, 384, 106, 8, 11, 17);
+        panel(renderer, 819, 404, 383, 106, 8, 11, 17);
+        fill(renderer, 44, 405, 3, 104, 0, 139, 255);
+        fill(renderer, 54, 413, 91, 87, 21, 42, 65);
+        fill(renderer, 434, 413, 91, 87, 37, 61, 40);
+        fill(renderer, 830, 413, 112, 87, 42, 66, 93);
+        draw_text(renderer, 165, 426, "CONTINUE WATCHING", 2, 240, 243, 249);
+        draw_text(renderer, 165, 451, "S1 - E1", 1, 190, 200, 214);
+        draw_text(renderer, 165, 472, "SOLO LEVELING", 1, 215, 222, 233);
+        fill(renderer, 165, 491, 172, 4, 46, 54, 65);
+        fill(renderer, 165, 491, 57, 4, 0, 135, 255);
+        draw_text(renderer, 346, 487, "23M LEFT", 1, 142, 151, 166);
+        draw_text(renderer, 538, 426, "AIRING NOW", 2, 240, 243, 249);
+        draw_text(renderer, 538, 452, "EPISODE 7", 1, 190, 200, 214);
+        draw_text(renderer, 538, 474, "RISING OF THE SHIELD HERO", 1, 215, 222, 233);
+        fill(renderer, 538, 491, 165, 4, 46, 54, 65);
+        fill(renderer, 538, 491, 46, 4, 0, 135, 255);
+        draw_text(renderer, 710, 487, "19M LEFT", 1, 142, 151, 166);
+        draw_text(renderer, 965, 426, "THIS SEASON", 2, 240, 243, 249);
+        draw_text(renderer, 965, 455, "24 TITLES", 1, 190, 200, 214);
+        draw_text(renderer, 965, 482, "VIEW ALL", 1, 49, 151, 239);
+
+        draw_text(renderer, 44, 533, "POPULAR THIS SEASON", 2, 239, 243, 249);
+        for (int i = 0; i < 10; ++i)
+            poster_card(renderer, 45 + i * 118, 562, 101, 106, i,
+                        content_focus && selected_item == i, popular[i]);
+        draw_text(renderer, 44, 715, "TRENDING NOW", 2, 239, 243, 249);
+        for (int i = 0; i < 10; ++i)
+            poster_card(renderer, 45 + i * 118, 744, 101, 106, i + 3,
+                        content_focus && selected_item == i + 10, trending[i]);
+
+        /* Four compact bottom panes match the reference dashboard strip. */
+        fill(renderer, 0, 897, SCREEN_W, 183, 6, 8, 12);
+        fill(renderer, 0, 897, SCREEN_W, 2, 36, 43, 52);
+        fill(renderer, 306, 899, 3, 181, 35, 42, 51);
+        fill(renderer, 598, 899, 3, 181, 35, 42, 51);
+        fill(renderer, 869, 899, 3, 181, 35, 42, 51);
+        draw_text(renderer, 125, 916, "BROWSE", 2, 230, 235, 244);
+        draw_text(renderer, 421, 916, "SCHEDULE", 2, 230, 235, 244);
+        draw_text(renderer, 695, 916, "COMMUNITY", 2, 230, 235, 244);
+        draw_text(renderer, 1035, 916, "PLAYER", 2, 230, 235, 244);
+        draw_text(renderer, 18, 955, "ALL   TV   MOVIE   OVA   ONA", 1, 174, 185, 200);
+        draw_text(renderer, 18, 985, "GENRE      YEAR      SORT", 1, 135, 151, 170);
+        for (int i = 0; i < 4; ++i)
+            poster_card(renderer, 16 + i * 69, 1022, 56, 48, i, 0, "");
+        draw_text(renderer, 323, 953, "WEEKLY SCHEDULE", 1, 177, 188, 203);
+        for (int i = 0; i < 7; ++i)
+            draw_text(renderer, 323 + i * 35, 980, days[i], 1,
+                      i == 1 ? 0 : 170, i == 1 ? 145 : 182, i == 1 ? 255 : 197);
+        draw_text(renderer, 323, 1012, "15:00  WIND BREAKER", 1, 215, 222, 233);
+        draw_text(renderer, 323, 1038, "15:30  MAGIC HIGH SCHOOL", 1, 178, 189, 204);
+        draw_text(renderer, 615, 953, "FOR YOU    FOLLOWING    TRENDING", 1, 179, 191, 207);
+        draw_text(renderer, 615, 987, "HUNTERX", 1, 235, 239, 247);
+        draw_text(renderer, 615, 1008, "SOLO LEVELING EPISODE 6 WAS AMAZING", 1, 170, 182, 198);
+        draw_text(renderer, 615, 1040, "ANIMELOVER", 1, 235, 239, 247);
+        fill(renderer, 884, 935, 326, 145, 11, 15, 22);
+        draw_text(renderer, 900, 949, "SOLO LEVELING", 1, 237, 241, 248);
+        draw_text(renderer, 1175, 949, "23:40", 1, 202, 211, 224);
+        fill(renderer, 1040, 1008, 45, 45, 4, 23, 43);
+        draw_outline(renderer, 1040, 1008, 45, 45, 0, 143, 255);
+        draw_text(renderer, 1053, 1021, "||", 2, 240, 247, 255);
+        fill(renderer, 900, 1060, 290, 3, 43, 54, 70);
+        fill(renderer, 900, 1060, 90, 3, 0, 140, 255);
     } else {
-        draw_text(renderer, 350, 150, "YOUR PROFILE", 4, 245, 247, 252);
-        draw_text(renderer, 350, 220, "PERSONAL SPACE ON THIS DEVICE", 2, 0, 168, 255);
-        fill(renderer, 350, 285, 1510, 230, 20, 29, 43);
-        fill(renderer, 395, 330, 135, 135, 28, 66, 105);
-        draw_text(renderer, 435, 385, "LP", 4, 245, 249, 255);
-        draw_text(renderer, 575, 350, "LOCAL PROFILE", 3, 235, 240, 248);
-        draw_text(renderer, 575, 425, "NATIVE PROFILE IN DEVELOPMENT", 1, 145, 160, 180);
-        draw_text(renderer, 350, 590, "MY WATCHLIST", 3, 244, 247, 252);
-        fill(renderer, 350, 650, 1510, 270, 20, 29, 43);
-        draw_text(renderer, 395, 710, "YOUR SAVED ANIME WILL APPEAR HERE", 2, 145, 160, 180);
-        if (content_focus)
-            draw_outline(renderer, 347, 647, 1516, 276, 0, 168, 255);
+        /* Keep secondary pages on the same dark visual system. */
+        fill(renderer, 0, 82, SCREEN_W, 998, 6, 8, 12);
+        draw_text(renderer, 48, 122, nav_labels[selected_nav], 4, 241, 245, 252);
+        draw_text(renderer, 48, 190, "LUNAPULSE ANIME LIBRARY", 2, 0, 153, 255);
+        for (int i = 0; i < 8; ++i)
+            poster_card(renderer, 48 + (i % 4) * 220, 260 + (i / 4) * 300,
+                        170, 220, i, content_focus && selected_item == i, "ANIME");
+        if (selected_nav == 2) {
+            panel(renderer, 980, 245, 850, 650, 10, 14, 21);
+            draw_text(renderer, 1020, 285, "WEEKLY AIRING SCHEDULE", 2, 240, 244, 251);
+        } else if (selected_nav == 3) {
+            panel(renderer, 980, 245, 850, 650, 10, 14, 21);
+            draw_text(renderer, 1020, 285, "COMMUNITY", 2, 240, 244, 251);
+        } else if (selected_nav == 4) {
+            panel(renderer, 980, 245, 850, 650, 10, 14, 21);
+            draw_text(renderer, 1020, 285, "MY PROFILE", 2, 240, 244, 251);
+            draw_text(renderer, 1020, 345, "SAVED TITLES", 2, 0, 153, 255);
+        }
     }
+
     if (detail_open) {
-        fill(renderer, 310, 115, 1590, 890, 14, 19, 29);
-        fill(renderer, 310, 115, 7, 890, 0, 168, 255);
-        draw_text(renderer, 370, 175, "TITLE DETAILS", 3, 0, 168, 255);
-        draw_text(renderer, 370, 275, selected_item_title(), 3, 245, 247, 252);
-        draw_text(renderer, 370, 335, "ANIME INFORMATION", 2, 0, 168, 255);
-        draw_text(renderer, 370, 365, "TITLE DATA WILL LOAD HERE", 2, 165, 177, 195);
-        draw_text(renderer, 370, 470, "SYNOPSIS", 2, 0, 168, 255);
-        draw_text(renderer, 370, 530, "DESCRIPTION NOT CONNECTED YET", 2, 165, 177, 195);
-        fill(renderer, 370, 680, 330, 72, 0, 105, 175);
-        draw_text(renderer, 395, 707,
-                  selected_item_saved() ? "REMOVE FROM LIST" : "ADD TO WATCHLIST",
-                  2, 245, 249, 255);
-        draw_text(renderer, 370, 920, "CIRCLE BACK", 2, 0, 168, 255);
-    } else if (content_focus) {
-        draw_text(renderer, 350, 995, "CONTENT SELECTED - CROSS OPEN DETAILS", 1, 0, 168, 255);
+        fill(renderer, 270, 110, 1380, 820, 8, 11, 17);
+        draw_outline(renderer, 270, 110, 1380, 820, 0, 139, 255);
+        draw_text(renderer, 320, 165, "TITLE DETAILS", 3, 0, 153, 255);
+        draw_text(renderer, 320, 245, selected_item_title(), 3, 244, 247, 252);
+        draw_text(renderer, 320, 315, "ANIME INFORMATION", 2, 174, 187, 204);
+        draw_text(renderer, 320, 390, "SYNOPSIS", 2, 0, 153, 255);
+        draw_text(renderer, 320, 470, "ADD TO WATCHLIST", 2, 240, 245, 251);
+        draw_text(renderer, 320, 875, "CIRCLE  BACK", 1, 166, 180, 198);
     }
-    fill(renderer, 350, 1020, 1510, 2, 36, 45, 59);
-    draw_text(renderer, 350, 1040, "ARROWS NAVIGATE    CROSS SELECT    OPTIONS EXIT",
-              1, 125, 141, 161);
+
+    /* Controller legend at the bottom edge, as in the supplied concept. */
+    fill(renderer, 0, 1078, SCREEN_W, 2, 34, 41, 50);
+    draw_text(renderer, 20, 1054, "X SELECT    O BACK    TRIANGLE SEARCH    L1 R1 SWITCH TAB",
+              1, 174, 185, 199);
 }
 
 static void move_nav(int direction) {
