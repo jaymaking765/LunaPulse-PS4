@@ -46,6 +46,8 @@ static int pad_handle = -1;
 static uint32_t previous_pad_buttons = 0;
 static int repeated_direction = 0;
 static Uint32 direction_repeat_at = 0;
+static int previous_l2_pressed = 0;
+static int previous_r2_pressed = 0;
 
 static void fill(SDL_Renderer *renderer, int x, int y, int w, int h,
                  Uint8 red, Uint8 green, Uint8 blue) {
@@ -725,6 +727,10 @@ static void handle_dualshock4(void) {
     int direction = 0;
     int horizontal_axis = 0;
     int vertical_axis = 0;
+    int right_horizontal_axis = 0;
+    int right_vertical_axis = 0;
+    int l2_pressed;
+    int r2_pressed;
 
     /* Read the complete native Orbis pad sample so D-pad, both sticks,
        triggers, shoulders, face buttons and touchpad are available. */
@@ -734,13 +740,25 @@ static void handle_dualshock4(void) {
     pressed = state.buttons & ~previous_pad_buttons;
     previous_pad_buttons = state.buttons;
 
-    /* L1/R1 and L2/R2 are both accepted as tab-switch alternatives. */
-    if (!detail_open &&
-        (pressed & (ORBIS_PAD_BUTTON_L1 | ORBIS_PAD_BUTTON_L2))) {
+    /* L2/R2 are analog triggers on a DS4; detect a deliberate pull once
+       per press, independently of the digital shoulder button bits. */
+    l2_pressed = state.analogButtons.l2 >= 180;
+    r2_pressed = state.analogButtons.r2 >= 180;
+    if (!detail_open && l2_pressed && !previous_l2_pressed) {
         move_nav(-1);
         repeated_direction = 0;
-    } else if (!detail_open &&
-               (pressed & (ORBIS_PAD_BUTTON_R1 | ORBIS_PAD_BUTTON_R2))) {
+    } else if (!detail_open && r2_pressed && !previous_r2_pressed) {
+        move_nav(1);
+        repeated_direction = 0;
+    }
+    previous_l2_pressed = l2_pressed;
+    previous_r2_pressed = r2_pressed;
+
+    /* L1/R1 remain the primary shoulder tab controls. */
+    if (!detail_open && (pressed & ORBIS_PAD_BUTTON_L1)) {
+        move_nav(-1);
+        repeated_direction = 0;
+    } else if (!detail_open && (pressed & ORBIS_PAD_BUTTON_R1)) {
         move_nav(1);
         repeated_direction = 0;
     }
@@ -752,6 +770,15 @@ static void handle_dualshock4(void) {
         (selected_nav == 0 || selected_nav == 1)) {
         if (state.leftStick.x < 72) horizontal_axis = -1;
         else if (state.leftStick.x > 184) horizontal_axis = 1;
+        if (horizontal_axis == 0) {
+            if (state.rightStick.x < 72) right_horizontal_axis = -1;
+            else if (state.rightStick.x > 184) right_horizontal_axis = 1;
+            horizontal_axis = right_horizontal_axis;
+        }
+        if (horizontal_axis == 0) {
+            if (state.rightStick.x < 72) horizontal_axis = -1;
+            else if (state.rightStick.x > 184) horizontal_axis = 1;
+        }
         if (state.buttons & ORBIS_PAD_BUTTON_LEFT) direction = -1;
         else if (state.buttons & ORBIS_PAD_BUTTON_RIGHT) direction = 1;
         else direction = horizontal_axis;
@@ -760,6 +787,10 @@ static void handle_dualshock4(void) {
     } else if (content_focus && !detail_open) {
         if (state.leftStick.y < 72) vertical_axis = -1;
         else if (state.leftStick.y > 184) vertical_axis = 1;
+        if (vertical_axis == 0) {
+            if (state.rightStick.y < 72) vertical_axis = -1;
+            else if (state.rightStick.y > 184) vertical_axis = 1;
+        }
         if (state.buttons & ORBIS_PAD_BUTTON_UP) direction = -1;
         else if (state.buttons & ORBIS_PAD_BUTTON_DOWN) direction = 1;
         else direction = vertical_axis;
@@ -778,8 +809,9 @@ static void handle_dualshock4(void) {
     }
 
     /* Triangle or touchpad refreshes AniList. Square saves the focused item.
-       Cross selects/opens; Circle backs out. Options opens the selected item
-       details instead of unexpectedly terminating the whole application. */
+       Cross selects/opens; Circle backs out. Options opens Profile rather than
+       unexpectedly terminating the application. Share is not exposed in the
+       OpenOrbis OrbisPadButton enum, so no guessed bit mask is used. */
     if (pressed & (ORBIS_PAD_BUTTON_TRIANGLE | ORBIS_PAD_BUTTON_TOUCH_PAD))
         request_anilist_refresh();
 
