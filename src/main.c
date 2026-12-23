@@ -114,8 +114,8 @@ static void draw_outline(SDL_Renderer *renderer, int x, int y, int w, int h,
 
 static int content_item_count(void) {
     switch (selected_nav) {
-        case 0: return 20;
-        case 1: return 8;
+        case 0: return 12;
+        case 1: return 12;
         case 2: return 6;
         case 3: return 2;
         default: return 1;
