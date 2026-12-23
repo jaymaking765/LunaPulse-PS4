@@ -853,7 +853,13 @@ int main(int argc, char **argv) {
         SDL_Log("LunaPulse: Inter font unavailable; text rendering disabled");
     load_watchlist();
     anilist_mutex = SDL_CreateMutex();
-    if (!anilist_mutex) SDL_Log("LunaPulse: AniList mutex unavailable: %s", SDL_GetError());
+    if (!anilist_mutex) {
+        SDL_Log("LunaPulse: AniList mutex unavailable: %s", SDL_GetError());
+    } else {
+        /* Populate the Home hero and poster rows on first launch. The request
+           runs on the owned worker; no network call is made on the UI thread. */
+        request_anilist_refresh();
+    }
     initialize_dualshock4();
 
     while (running) {
