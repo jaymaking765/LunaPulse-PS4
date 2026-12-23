@@ -45,3 +45,17 @@ Do not assume a generated PKG is safe merely because CI passed. An earlier build
 - `Makefile`: OpenOrbis build and packaging rules
 
 The legacy `web/` frontend has been removed from the repository. It was never intended to be part of the PS4 runtime.
+
+## Native image decoding
+
+The renderer now includes a bounded SDL2_image memory decoder for JPEG and PNG
+artwork. It accepts already-downloaded image bytes only; it does not perform
+network access. Input is limited to 8 MiB and decoded dimensions to 4096 by
+4096 pixels. The caller owns each returned SDL texture and must destroy it
+before renderer shutdown. Image codec initialization is lazy, not part of
+application startup.
+
+The AniList cover URLs are parsed today, but downloading, caching, and drawing
+those covers in the UI are still separate unfinished tasks. The decoder alone
+does not mean live cover artwork is implemented.
+
