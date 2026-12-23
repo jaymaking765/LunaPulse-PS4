@@ -158,7 +158,7 @@ static void handle_dualshock4(void) {
     uint32_t pressed;
     int direction = 0;
 
-    if (pad_handle < 0 || scePadReadState(pad_handle, &state) < 0)
+    if (pad_handle < 0 || scePadRead(pad_handle, &state, 1) < 0)
         return;
 
     pressed = state.buttons & ~previous_pad_buttons;
