@@ -37,17 +37,31 @@ static int load_font_bytes(unsigned char **bytes_out, size_t *size_out)
     unsigned char *bytes;
 
     base = SDL_GetBasePath();
-    if (!base) return -1;
-    if (snprintf(path, sizeof(path), "%sassets/fonts/InterVariable.ttf", base)
-        >= (int)sizeof(path)) {
+    path[0] = '\0';
+    if (base) {
+        if (snprintf(path, sizeof(path), "%sassets/fonts/InterVariable.ttf", base)
+            >= (int)sizeof(path)) {
+            SDL_free(base);
+            return -1;
+        }
         SDL_free(base);
-        return -1;
     }
-    SDL_free(base);
 
-    file = SDL_RWFromFile(path, "rb");
+    /* SDL_GetBasePath is not implemented consistently by every OpenOrbis
+       SDL build. Try the PS4 application mount explicitly, then the app's
+       working directory, before giving up on the bundled font. */
+    file = path[0] ? SDL_RWFromFile(path, "rb") : NULL;
     if (!file) {
-        SDL_Log("LunaPulse: cannot open Inter font at %s: %s", path, SDL_GetError());
+        snprintf(path, sizeof(path), "/app0/assets/fonts/InterVariable.ttf");
+        file = SDL_RWFromFile(path, "rb");
+    }
+    if (!file) {
+        snprintf(path, sizeof(path), "assets/fonts/InterVariable.ttf");
+        file = SDL_RWFromFile(path, "rb");
+    }
+    if (!file) {
+        SDL_Log("LunaPulse: cannot open bundled Inter font (last path %s): %s",
+                path, SDL_GetError());
         return -1;
     }
     file_size = SDL_RWsize(file);
