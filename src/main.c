@@ -94,7 +94,8 @@ static void draw_ui(SDL_Renderer *renderer) {
                   i == selected_nav ? 255 : 163);
     }
 
-    draw_text(renderer, 350, 65, "YOUR UNIVERSE  /  HOME", 2, 151, 164, 182);
+    draw_text(renderer, 350, 65, "YOUR UNIVERSE  /", 2, 151, 164, 182);
+    draw_text(renderer, 650, 65, nav_labels[selected_nav], 2, 0, 168, 255);
 
     if (selected_nav == 0) {
         fill(renderer, 350, 125, 1510, 420, 19, 29, 45);
@@ -160,7 +161,7 @@ static void draw_ui(SDL_Renderer *renderer) {
         draw_text(renderer, 395, 710, "YOUR SAVED ANIME WILL APPEAR HERE", 2, 145, 160, 180);
     }
     fill(renderer, 350, 1020, 1510, 2, 36, 45, 59);
-    draw_text(renderer, 350, 1040, "ARROWS NAVIGATE    ENTER SELECT    ESC EXIT",
+    draw_text(renderer, 350, 1040, "ARROWS NAVIGATE    CROSS SELECT    OPTIONS EXIT",
               1, 125, 141, 161);
 }
 
