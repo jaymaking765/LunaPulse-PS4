@@ -1,4 +1,6 @@
 #include <SDL.h>
+#include "anilist.h"
+#include "anilist_json.h"
 #include <orbis/Pad.h>
 #include <orbis/UserService.h>
 #include <stdint.h>
@@ -18,6 +20,14 @@ static int selected_item = 0;
 static int detail_open = 0;
 static int watchlist[3][6] = {{0}};
 static int running = 1;
+
+#define ANILIST_RESULT_CAP 6
+#define ANILIST_RESPONSE_CAP 32768
+static SDL_mutex *anilist_mutex = NULL;
+static AnilistMedia anilist_items[ANILIST_RESULT_CAP];
+static size_t anilist_count = 0;
+static int anilist_loading = 0;
+static int anilist_error = 0;
 static Uint32 last_move = 0;
 static int pad_handle = -1;
 static uint32_t previous_pad_buttons = 0;
@@ -211,6 +221,52 @@ static void toggle_selected_watchlist(void) {
     }
 }
 
+static int anilist_worker(void *unused) {
+    char response[ANILIST_RESPONSE_CAP];
+    size_t response_size = 0, parsed_count = 0;
+    AnilistMedia parsed[ANILIST_RESULT_CAP];
+    int result;
+    (void)unused;
+    memset(parsed, 0, sizeof(parsed));
+    result = anilist_fetch_trending(response, sizeof(response), &response_size);
+    if (result == 0)
+        result = anilist_parse_trending(response, response_size, parsed,
+                                        ANILIST_RESULT_CAP, &parsed_count);
+    SDL_LockMutex(anilist_mutex);
+    if (result == 0) {
+        memcpy(anilist_items, parsed, sizeof(parsed));
+        anilist_count = parsed_count;
+    }
+    anilist_error = result;
+    anilist_loading = 0;
+    SDL_UnlockMutex(anilist_mutex);
+    return 0;
+}
+
+static void request_anilist_refresh(void) {
+    SDL_Thread *thread;
+    if (selected_nav != 1 || !anilist_mutex) return;
+    SDL_LockMutex(anilist_mutex);
+    if (anilist_loading) {
+        SDL_UnlockMutex(anilist_mutex);
+        return;
+    }
+    anilist_loading = 1;
+    anilist_error = 0;
+    SDL_UnlockMutex(anilist_mutex);
+    thread = SDL_CreateThread(anilist_worker, "LunaPulseAniList", NULL);
+    if (!thread) {
+        SDL_LockMutex(anilist_mutex);
+        anilist_loading = 0;
+        anilist_error = -200;
+        SDL_UnlockMutex(anilist_mutex);
+        SDL_Log("LunaPulse: could not start AniList worker: %s", SDL_GetError());
+        return;
+    }
+    /* Do not block the render loop or application exit waiting on network I/O. */
+    SDL_DetachThread(thread);
+}
+
 static void move_content(int direction) {
     Uint32 now = SDL_GetTicks();
     if (now - last_move < 150) return;
@@ -267,15 +323,38 @@ static void draw_ui(SDL_Renderer *renderer) {
         draw_text(renderer, 350, 220, "BROWSE YOUR NEXT FAVORITE", 2, 0, 168, 255);
         fill(renderer, 350, 285, 1510, 82, 20, 29, 43);
         draw_text(renderer, 385, 320, "SEARCH AND ANIME FILTERS", 2, 210, 220, 235);
+        SDL_LockMutex(anilist_mutex);
         for (int i = 0; i < 4; ++i) {
             int x = 350 + i * 385;
             fill(renderer, x, 410, 350, 470, 20, 29, 43);
-            draw_text(renderer, x + 24, 455, "DISCOVER", 2, 0, 168, 255);
-            draw_text(renderer, x + 24, 535, "ANIME COLLECTION", 2, 235, 240, 248);
-            draw_text(renderer, x + 24, 820, "NATIVE CATALOG IN DEVELOPMENT", 1, 145, 160, 180);
+            if ((size_t)i < anilist_count) {
+                const char *title = anilist_items[i].english[0]
+                    ? anilist_items[i].english : anilist_items[i].romaji;
+                char meta[64], short_title[36];
+                snprintf(short_title, sizeof(short_title), "%.30s", title);
+                draw_text(renderer, x + 24, 455, "ANILIST TRENDING", 1, 0, 168, 255);
+                draw_text(renderer, x + 24, 510, short_title, 2, 235, 240, 248);
+                snprintf(meta, sizeof(meta), "EPISODES %d", anilist_items[i].episodes);
+                draw_text(renderer, x + 24, 760, meta, 1, 160, 174, 194);
+                snprintf(meta, sizeof(meta), "SCORE %d", anilist_items[i].average_score);
+                draw_text(renderer, x + 24, 795, meta, 1, 160, 174, 194);
+            } else {
+                draw_text(renderer, x + 24, 455, "DISCOVER", 2, 0, 168, 255);
+                draw_text(renderer, x + 24, 535, "ANIME COLLECTION", 2, 235, 240, 248);
+                draw_text(renderer, x + 24, 820, "PRESS TRIANGLE TO LOAD", 1, 145, 160, 180);
+            }
             if (content_focus && selected_item == i)
                 draw_outline(renderer, x - 3, 407, 356, 476, 0, 168, 255);
         }
+        if (anilist_loading)
+            draw_text(renderer, 350, 910, "LOADING ANILIST...", 2, 0, 168, 255);
+        else if (anilist_error)
+            draw_text(renderer, 350, 910, "ANILIST FAILED - TRIANGLE TO RETRY", 2, 255, 145, 120);
+        else if (anilist_count > 0)
+            draw_text(renderer, 350, 910, "LIVE TRENDING DATA LOADED", 2, 0, 190, 145);
+        else
+            draw_text(renderer, 350, 910, "PRESS TRIANGLE TO LOAD LIVE TRENDING ANIME", 2, 145, 160, 180);
+        SDL_UnlockMutex(anilist_mutex);
     } else if (selected_nav == 2) {
         draw_text(renderer, 350, 150, "WEEKLY AIR SCHEDULE", 4, 245, 247, 252);
         draw_text(renderer, 350, 220, "UPCOMING EPISODES", 2, 0, 168, 255);
@@ -411,6 +490,8 @@ static void handle_dualshock4(void) {
         if (direction != 0) move_nav(direction);
     }
 
+    if (pressed & ORBIS_PAD_BUTTON_TRIANGLE) request_anilist_refresh();
+
     if (pressed & ORBIS_PAD_BUTTON_CROSS) {
         if (detail_open) {
             toggle_selected_watchlist();
@@ -452,6 +533,9 @@ static void handle_events(void) {
                         move_content(event.key.keysym.sym == SDLK_UP ? -1 : 1);
                     else if (!content_focus)
                         move_nav(event.key.keysym.sym == SDLK_UP ? -1 : 1);
+                    break;
+                case SDLK_r:
+                    request_anilist_refresh();
                     break;
                 case SDLK_RETURN:
                 case SDLK_SPACE:
@@ -512,6 +596,8 @@ int main(int argc, char **argv) {
     }
 
     load_watchlist();
+    anilist_mutex = SDL_CreateMutex();
+    if (!anilist_mutex) SDL_Log("LunaPulse: AniList mutex unavailable: %s", SDL_GetError());
     initialize_dualshock4();
 
     while (running) {
@@ -528,6 +614,7 @@ int main(int argc, char **argv) {
 
     if (pad_handle >= 0)
         scePadClose(pad_handle);
+    if (anilist_mutex) SDL_DestroyMutex(anilist_mutex);
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
     SDL_Quit();

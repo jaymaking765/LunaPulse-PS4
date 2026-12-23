@@ -38,3 +38,20 @@ GitHub Actions uses OpenOrbis and LibOrbisPkg to compile and package the native 
 ## Safety note
 
 Because an earlier build froze the console during launch, new packages should not be installed until startup compatibility has been independently verified on suitable test hardware or a compatible emulator.
+
+
+## Native AniList integration status
+
+The Browse screen can request the public AniList trending list with the DualShock 4
+Triangle button (or **R** on a keyboard). The request runs on a detached SDL worker
+thread so the native render loop is not blocked by the HTTPS request. A bounded
+JSON parser extracts up to six IDs, titles, cover URLs, episode counts, and scores;
+the current Browse cards display the title, episode count, and score for the first
+four results. The cover URL is parsed but cover-image downloading/decoding and
+image presentation are not implemented yet.
+
+Networking is user-triggered, not performed during application startup. Failures
+are shown in the Browse screen and can be retried. This has passed CI compilation
+and host-side parser tests, but live HTTPS behavior, thread behavior, and safe
+launch on a physical PS4 have not yet been validated. Do not treat a successful
+GitHub package build as proof of console compatibility.
