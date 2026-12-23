@@ -4,7 +4,8 @@
 #include <limits.h>
 
 #define LP_IMAGE_MAX_BYTES (8u * 1024u * 1024u)
-#define LP_IMAGE_MAX_DIMENSION 4096
+#define LP_IMAGE_MAX_DIMENSION 2048
+#define LP_IMAGE_MAX_PIXELS (3u * 1024u * 1024u)
 #define LP_IMAGE_REQUIRED_CODECS (IMG_INIT_JPG | IMG_INIT_PNG)
 
 static int codecs_initialized;
@@ -57,7 +58,8 @@ SDL_Texture *lp_image_texture_from_memory(SDL_Renderer *renderer,
 
     if (surface->w <= 0 || surface->h <= 0 ||
         surface->w > LP_IMAGE_MAX_DIMENSION ||
-        surface->h > LP_IMAGE_MAX_DIMENSION) {
+        surface->h > LP_IMAGE_MAX_DIMENSION ||
+        (size_t)surface->w * (size_t)surface->h > LP_IMAGE_MAX_PIXELS) {
         SDL_FreeSurface(surface);
         SDL_SetError("LunaPulse: decoded image dimensions are outside limits");
         return NULL;
