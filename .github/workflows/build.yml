@@ -6,6 +6,9 @@ on:
       - main
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     name: Build LunaPulse for PS4
@@ -151,6 +154,18 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
+
+      - name: Publish latest GitHub Release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: LunaPulse Latest
+          body: Automated PS4 package built from commit ${{ github.sha }}.
+          files: build/LunaPulse.pkg
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          make_latest: true
 
       - name: Publish build summary
         if: success()
