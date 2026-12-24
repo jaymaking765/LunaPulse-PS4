@@ -79,22 +79,30 @@ static void lp_log_output(void *userdata, int category,
 /* Logs are stored in this app's SDL per-title writable data directory.
    Flush every line so the last successful stage survives a hard crash. */
 static void lp_log_init(void) {
-    char *directory = SDL_GetPrefPath("LunaPulse", "LunaPulse");
+    char *directory = NULL;
     int written;
-    if (!directory) {
-        SDL_Log("LunaPulse: cannot resolve log directory: %s", SDL_GetError());
-        return;
-    }
-    written = snprintf(lp_log_path, sizeof(lp_log_path), "%sLunaPulse.log",
-                       directory);
-    SDL_free(directory);
-    if (written <= 0 || (size_t)written >= sizeof(lp_log_path)) {
-        SDL_Log("LunaPulse: log path is invalid or too long");
-        return;
-    }
+
+    /* Try the easy-to-find PS4 data location first. If this title sandbox
+       cannot write there, fall back to SDL's per-title writable directory. */
+    snprintf(lp_log_path, sizeof(lp_log_path), "/data/LunaPulse.log");
     lp_log_file = fopen(lp_log_path, "ab");
     if (!lp_log_file) {
-        SDL_Log("LunaPulse: cannot open log file at %s", lp_log_path);
+        directory = SDL_GetPrefPath("LunaPulse", "LunaPulse");
+        if (directory) {
+            written = snprintf(lp_log_path, sizeof(lp_log_path),
+                               "%sLunaPulse.log", directory);
+            SDL_free(directory);
+            if (written <= 0 || (size_t)written >= sizeof(lp_log_path)) {
+                lp_log_path[0] = '\\0';
+            } else {
+                lp_log_file = fopen(lp_log_path, "ab");
+            }
+        }
+    }
+    if (!lp_log_file) {
+        snprintf(lp_log_path, sizeof(lp_log_path), "LOG FILE OPEN FAILED");
+        SDL_Log("LunaPulse: could not open /data/LunaPulse.log or SDL preference path: %s",
+                SDL_GetError());
         return;
     }
     SDL_LogSetOutputFunction(lp_log_output, lp_log_file);
@@ -620,6 +628,14 @@ static void draw_ui(SDL_Renderer *renderer) {
     fill(renderer, 300, 27, 5, 22, 37, 104, 190);
     draw_text(renderer, 338, 38, "LUNAPULSE", 2, 244, 247, 252);
     draw_text(renderer, 339, 61, "ANIME DISCOVERY", 1, 116, 143, 172);
+    /* Diagnostic hint stays visible so users know exactly where to retrieve
+       the crash log over FTP. */
+    if (lp_log_path[0]) {
+        draw_text(renderer, 18, SCREEN_H - 25, "DIAGNOSTIC LOG:", 1,
+                  116, 143, 172);
+        draw_text(renderer, 145, SCREEN_H - 25, lp_log_path, 1,
+                  190, 210, 230);
+    }
     static const int nav_x[NAV_COUNT] = {575, 730, 895, 1080, 1310};
     static const int nav_w[NAV_COUNT] = {112, 120, 152, 184, 112};
     for (int i = 0; i < NAV_COUNT; ++i) {
