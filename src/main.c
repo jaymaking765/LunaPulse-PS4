@@ -917,9 +917,9 @@ static void handle_events(void) {
                 case SDLK_UP:
                 case SDLK_DOWN:
                     if (detail_open) break;
-                    if (content_focus && selected_nav >= 2)
-                        move_content(event.key.keysym.sym == SDLK_UP ? -1 : 1);
-                    else if (!content_focus)
+                    if (content_focus)
+                        move_content_grid(0, event.key.keysym.sym == SDLK_UP ? -1 : 1);
+                    else
                         move_nav(event.key.keysym.sym == SDLK_UP ? -1 : 1);
                     break;
                 case SDLK_r:
