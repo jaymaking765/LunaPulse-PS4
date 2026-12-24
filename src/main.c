@@ -282,10 +282,13 @@ static int anilist_worker(void *unused) {
                 free(buffer);
             }
         }
-        if (parsed_count > 0 && parsed[0].banner_url[0]) {
-            uint8_t *banner = (uint8_t *)malloc(LP_COVER_MAX_BYTES);
+        if (parsed_count > 0) {
+            const char *hero_url = parsed[0].banner_url[0]
+                ? parsed[0].banner_url : parsed[0].cover_url;
+            uint8_t *banner = hero_url[0]
+                ? (uint8_t *)malloc(LP_COVER_MAX_BYTES) : NULL;
             size_t banner_size = 0;
-            if (banner && anilist_fetch_cover(parsed[0].banner_url, banner,
+            if (banner && anilist_fetch_cover(hero_url, banner,
                                                LP_COVER_MAX_BYTES,
                                                &banner_size) == 0 &&
                 banner_size > 0) {
@@ -483,10 +486,12 @@ static void draw_ui(SDL_Renderer *renderer) {
     /* Header: moon wordmark, centered primary tabs, utility actions. */
     fill(renderer, 0, 0, SCREEN_W, 86, 11, 13, 18);
     fill(renderer, 0, 84, SCREEN_W, 2, 20, 24, 33);
-    fill(renderer, 44, 23, 42, 42, 0, 168, 255);
-    fill(renderer, 54, 17, 34, 50, 11, 13, 18);
-    fill(renderer, 67, 29, 4, 20, 37, 104, 190);
-    draw_text(renderer, 101, 40, "LUNAPULSE", 2, 238, 243, 251);
+    /* Reserve the far-left corner for the console's optional system
+       telemetry overlay, which is outside the application's SDL surface. */
+    fill(renderer, 244, 23, 42, 42, 0, 168, 255);
+    fill(renderer, 254, 17, 34, 50, 11, 13, 18);
+    fill(renderer, 267, 29, 4, 20, 37, 104, 190);
+    draw_text(renderer, 301, 40, "LUNAPULSE", 2, 238, 243, 251);
     static const int nav_x[NAV_COUNT] = {575, 730, 895, 1080, 1310};
     static const int nav_w[NAV_COUNT] = {112, 120, 152, 184, 112};
     for (int i = 0; i < NAV_COUNT; ++i) {
@@ -529,7 +534,14 @@ static void draw_ui(SDL_Renderer *renderer) {
             SDL_RenderFillRect(renderer, &shade);
         }
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
-        draw_text(renderer, 82, 119, "#1 IN ACTION", 2, 0, 168, 255);
+        if (anilist_loading)
+            draw_text(renderer, 82, 119, "CONNECTING TO ANILIST...", 2, 0, 168, 255);
+        else if (anilist_error != 0)
+            draw_text(renderer, 82, 119, "ANILIST OFFLINE - PRESS TRIANGLE TO RETRY", 2, 210, 170, 170);
+        else if (anilist_count > 0)
+            draw_text(renderer, 82, 119, "LIVE ANILIST CATALOG", 2, 0, 168, 255);
+        else
+            draw_text(renderer, 82, 119, "DISCOVER ANIME", 2, 0, 168, 255);
         char hero_title[ANILIST_TITLE_CAP] = "SOLO LEVELING";
         if (anilist_mutex) {
             SDL_LockMutex(anilist_mutex);
@@ -681,7 +693,8 @@ static void draw_ui(SDL_Renderer *renderer) {
 
     /* Controller legend at the bottom edge, as in the supplied concept. */
     fill(renderer, 0, 1078, SCREEN_W, 2, 34, 41, 50);
-    draw_text(renderer, 20, 1054, "X SELECT    O BACK    SQUARE WATCHLIST    TRIANGLE/TOUCHPAD REFRESH",
+    draw_text(renderer, 20, 1054,
+              "D-PAD / STICKS MOVE    L1/R1 TABS    X SELECT    O BACK    SQUARE SAVE    TRIANGLE REFRESH",
               1, 174, 185, 199);
 }
 
@@ -728,13 +741,13 @@ static void handle_dualshock4(void) {
     int horizontal_axis = 0;
     int vertical_axis = 0;
     int right_horizontal_axis = 0;
-    int right_vertical_axis = 0;
     int l2_pressed;
     int r2_pressed;
 
-    /* Read the complete native Orbis pad sample so D-pad, both sticks,
-       triggers, shoulders, face buttons and touchpad are available. */
-    if (pad_handle < 0 || scePadReadState(pad_handle, &state) < 0)
+    /* scePadReadState returns button-only state on this SDK. Use scePadRead
+       for the full sample: analog sticks and L2/R2 pressure are required. */
+    memset(&state, 0, sizeof(state));
+    if (pad_handle < 0 || scePadRead(pad_handle, &state, 1) != 0)
         return;
 
     pressed = state.buttons & ~previous_pad_buttons;
@@ -742,8 +755,10 @@ static void handle_dualshock4(void) {
 
     /* L2/R2 are analog triggers on a DS4; detect a deliberate pull once
        per press, independently of the digital shoulder button bits. */
-    l2_pressed = state.analogButtons.l2 >= 180;
-    r2_pressed = state.analogButtons.r2 >= 180;
+    l2_pressed = state.analogButtons.l2 >= 150 ||
+                 (state.buttons & ORBIS_PAD_BUTTON_L2) != 0;
+    r2_pressed = state.analogButtons.r2 >= 150 ||
+                 (state.buttons & ORBIS_PAD_BUTTON_R2) != 0;
     if (!detail_open && l2_pressed && !previous_l2_pressed) {
         move_nav(-1);
         repeated_direction = 0;
@@ -774,10 +789,6 @@ static void handle_dualshock4(void) {
             if (state.rightStick.x < 72) right_horizontal_axis = -1;
             else if (state.rightStick.x > 184) right_horizontal_axis = 1;
             horizontal_axis = right_horizontal_axis;
-        }
-        if (horizontal_axis == 0) {
-            if (state.rightStick.x < 72) horizontal_axis = -1;
-            else if (state.rightStick.x > 184) horizontal_axis = 1;
         }
         if (state.buttons & ORBIS_PAD_BUTTON_LEFT) direction = -1;
         else if (state.buttons & ORBIS_PAD_BUTTON_RIGHT) direction = 1;
@@ -948,12 +959,19 @@ int main(int argc, char **argv) {
     if (!anilist_mutex)
         SDL_Log("LunaPulse: AniList mutex unavailable: %s", SDL_GetError());
 
-    /* Do not start HTTPS or an SDL worker during launch. This keeps first
-       frame startup isolated while the PS4 crash is being diagnosed. The
-       user can start a refresh with Triangle/touchpad after the UI appears. */
+    /* First render the native interface and let the console settle. Then
+       start AniList in its owned background worker; no HTTPS setup or image
+       decoding runs on the UI/input thread. */
     initialize_dualshock4();
+    Uint32 startup_refresh_at = SDL_GetTicks() + 2500;
+    int startup_refresh_pending = 1;
 
     while (running) {
+        if (startup_refresh_pending &&
+            (int32_t)(SDL_GetTicks() - startup_refresh_at) >= 0) {
+            startup_refresh_pending = 0;
+            request_anilist_refresh();
+        }
         handle_events();
         handle_dualshock4();
         draw_ui(renderer);
