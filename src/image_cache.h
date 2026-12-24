@@ -9,7 +9,8 @@
    the returned texture and must destroy it with SDL_DestroyTexture(). */
 int lp_image_cache_init(void);
 SDL_Texture *lp_image_texture_from_memory(SDL_Renderer *renderer,
-                                          const void *bytes, size_t length);
+                                          const void *bytes, size_t length,
+                                          int max_width, int max_height);
 
 /* Release SDL2_image codec state after all image work has stopped. */
 void lp_image_cache_shutdown(void);
