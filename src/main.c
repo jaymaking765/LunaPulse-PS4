@@ -541,10 +541,11 @@ static void draw_ui(SDL_Renderer *renderer) {
     fill(renderer, 0, 84, SCREEN_W, 2, 20, 24, 33);
     /* Reserve the far-left corner for the console's optional system
        telemetry overlay, which is outside the application's SDL surface. */
-    fill(renderer, 244, 23, 42, 42, 0, 168, 255);
-    fill(renderer, 254, 17, 34, 50, 11, 13, 18);
-    fill(renderer, 267, 29, 4, 20, 37, 104, 190);
-    draw_text(renderer, 301, 40, "LUNAPULSE", 2, 238, 243, 251);
+    fill(renderer, 276, 20, 46, 46, 0, 168, 255);
+    fill(renderer, 287, 14, 34, 58, 11, 13, 18);
+    fill(renderer, 300, 27, 5, 22, 37, 104, 190);
+    draw_text(renderer, 338, 38, "LUNAPULSE", 2, 244, 247, 252);
+    draw_text(renderer, 339, 61, "ANIME DISCOVERY", 1, 116, 143, 172);
     static const int nav_x[NAV_COUNT] = {575, 730, 895, 1080, 1310};
     static const int nav_w[NAV_COUNT] = {112, 120, 152, 184, 112};
     for (int i = 0; i < NAV_COUNT; ++i) {
@@ -588,13 +589,13 @@ static void draw_ui(SDL_Renderer *renderer) {
         }
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
         if (anilist_loading)
-            draw_text(renderer, 82, 119, "CONNECTING TO ANILIST...", 2, 0, 168, 255);
+            draw_text(renderer, 82, 119, "UPDATING YOUR ANIME DISCOVERY", 2, 0, 168, 255);
         else if (anilist_error != 0)
-            draw_text(renderer, 82, 119, "ANILIST OFFLINE - PRESS TRIANGLE TO RETRY", 2, 210, 170, 170);
+            draw_text(renderer, 82, 119, "ANILIST OFFLINE  -  TRIANGLE TO RETRY", 2, 232, 166, 151);
         else if (anilist_count > 0)
-            draw_text(renderer, 82, 119, "LIVE ANILIST CATALOG", 2, 0, 168, 255);
+            draw_text(renderer, 82, 119, "TONIGHT'S ANIME STARTS HERE", 2, 0, 168, 255);
         else
-            draw_text(renderer, 82, 119, "DISCOVER ANIME", 2, 0, 168, 255);
+            draw_text(renderer, 82, 119, "YOUR ANIME DISCOVERY", 2, 0, 168, 255);
         char hero_title[ANILIST_TITLE_CAP] = "SOLO LEVELING";
         if (anilist_mutex) {
             SDL_LockMutex(anilist_mutex);
@@ -606,19 +607,22 @@ static void draw_ui(SDL_Renderer *renderer) {
             SDL_UnlockMutex(anilist_mutex);
         }
         draw_text(renderer, 82, 158, hero_title, 4, 245, 247, 252);
-        draw_text(renderer, 82, 219, "TRENDING ON ANILIST", 2, 225, 231, 241);
-        draw_text(renderer, 82, 253, "DISCOVER POPULAR ANIME FROM THE LIVE ANILIST CATALOG", 1, 205, 211, 221);
-        draw_text(renderer, 82, 274, "COVERS STREAM DIRECTLY INTO MEMORY AND ARE NOT SAVED", 1, 205, 211, 221);
-        draw_text(renderer, 82, 295, "EXPLORE NEW SERIES, MOVIES AND RETURNING FAVORITES", 1, 205, 211, 221);
-        fill(renderer, 82, 350, 190, 48, 0, 112, 237);
-        draw_text(renderer, 106, 368, "WATCH NOW", 1, 255, 255, 255);
-        panel(renderer, 290, 350, 160, 48, 8, 11, 17);
-        draw_text(renderer, 322, 368, "MORE INFO", 1, 231, 237, 246);
+        draw_text(renderer, 82, 219, "FEATURED SERIES  /  ANILIST TRENDING", 2, 225, 231, 241);
+        draw_text(renderer, 82, 255, "Find your next favorite from the anime community's live catalog.", 1, 205, 211, 221);
+        draw_text(renderer, 82, 279, "Fresh discoveries, returning favorites and stories worth watching.", 1, 205, 211, 221);
+        panel(renderer, 82, 350, 196, 50, 0, 112, 237);
+        draw_text(renderer, 111, 366, "WATCH NOW", 2, 255, 255, 255);
+        panel(renderer, 296, 350, 170, 50, 20, 24, 33);
+        draw_outline(renderer, 296, 350, 170, 50, 61, 83, 108);
+        draw_text(renderer, 331, 366, "MORE INFO", 2, 231, 237, 246);
 
         /* Three evenly spaced quick-access cards spanning the full width. */
         panel(renderer, 48, 430, 592, 104, 20, 24, 33);
         panel(renderer, 664, 430, 592, 104, 20, 24, 33);
         panel(renderer, 1280, 430, 592, 104, 20, 24, 33);
+        draw_outline(renderer, 48, 430, 592, 104, 35, 48, 67);
+        draw_outline(renderer, 664, 430, 592, 104, 35, 48, 67);
+        draw_outline(renderer, 1280, 430, 592, 104, 35, 48, 67);
         fill(renderer, 64, 442, 92, 80, 11, 13, 18);
         fill(renderer, 680, 442, 92, 80, 11, 13, 18);
         fill(renderer, 1296, 442, 92, 80, 11, 13, 18);
@@ -641,12 +645,14 @@ static void draw_ui(SDL_Renderer *renderer) {
         draw_text(renderer, 1408, 503, "VIEW SEASON", 1, 0, 168, 255);
 
         draw_text(renderer, 48, 567, "POPULAR THIS SEASON", 2, 239, 243, 249);
+        draw_text(renderer, 360, 570, "CURATED FOR YOUR NEXT BINGE", 1, 119, 137, 158);
         for (int i = 0; i < 6; ++i)
-            poster_card(renderer, 48 + i * 300, 596, 150, 190, i,
+            poster_card(renderer, 48 + i * 300, 596, 176, 190, i,
                         content_focus && selected_item == i, popular[i]);
         draw_text(renderer, 48, 806, "TRENDING NOW", 2, 239, 243, 249);
+        draw_text(renderer, 300, 809, "WHAT ANIME FANS ARE WATCHING", 1, 119, 137, 158);
         for (int i = 0; i < 6; ++i)
-            poster_card(renderer, 48 + i * 300, 835, 150, 190, i + 6,
+            poster_card(renderer, 48 + i * 300, 835, 176, 190, i + 6,
                         content_focus && selected_item == i + 6, trending[i]);
 
     } else {
