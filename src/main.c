@@ -807,7 +807,6 @@ static void initialize_dualshock4(void) {
 
 static void handle_dualshock4(void) {
     OrbisPadData state;
-    OrbisPadData button_state;
     uint32_t pressed;
     int direction = 0;
     int horizontal_axis = 0;
@@ -816,15 +815,12 @@ static void handle_dualshock4(void) {
     int l2_pressed;
     int r2_pressed;
 
-    /* Poll both documented paths: ReadState is the reliable digital
-       button snapshot; Read supplies stick axes and analog trigger pressure.
-       Both APIs return zero on success in the OpenOrbis Pad library. */
+    /* Read one complete controller sample per frame. scePadRead returns
+       the button, stick, and analog-trigger fields together; avoid polling
+       twice and combining snapshots from different moments. */
     memset(&state, 0, sizeof(state));
-    memset(&button_state, 0, sizeof(button_state));
     if (pad_handle < 0) return;
-    if (scePadReadState(pad_handle, &button_state) != 0) return;
     if (scePadRead(pad_handle, &state, 1) != 0) return;
-    state.buttons = button_state.buttons;
 
     if (!pad_state_initialized) {
         previous_pad_buttons = state.buttons;
@@ -1071,19 +1067,11 @@ int main(int argc, char **argv) {
     if (!anilist_mutex)
         SDL_Log("LunaPulse: AniList mutex unavailable: %s", SDL_GetError());
 
-    /* First render the native interface and let the console settle. Then
-       start AniList in its owned background worker; no HTTPS setup or image
-       decoding runs on the UI/input thread. */
+    /* Keep network access opt-in while launch stability is verified.
+       AniList refresh starts only after the user presses Triangle or R. */
     initialize_dualshock4();
-    Uint32 startup_refresh_at = SDL_GetTicks() + 2500;
-    int startup_refresh_pending = 1;
 
     while (running) {
-        if (startup_refresh_pending &&
-            (int32_t)(SDL_GetTicks() - startup_refresh_at) >= 0) {
-            startup_refresh_pending = 0;
-            request_anilist_refresh();
-        }
         handle_events();
         handle_dualshock4();
         draw_ui(renderer);
