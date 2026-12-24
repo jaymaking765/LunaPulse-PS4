@@ -10,7 +10,7 @@ LunaPulse is a **native PS4 homebrew application** for jailbroken PS4 systems. T
 - Bound network response sizes and validate parsed data before it reaches UI code.
 - Treat missing network access, malformed API responses, and unavailable artwork as normal recoverable states.
 - Persist user data locally and handle missing/corrupt save files without crashing.
-- Keep the app responsive at startup; do not perform network initialization during launch.
+- Keep the app responsive at startup; start network initialization in an owned background worker after the first frame.
 - Every change must pass the host-side parser tests and the OpenOrbis package build before it is considered build-verified.
 - A successful CI build proves compilation and package structure, not safe launch on a physical PS4.
 
@@ -18,7 +18,7 @@ LunaPulse is a **native PS4 homebrew application** for jailbroken PS4 systems. T
 
 The current native application uses SDL2, OpenOrbis DualShock 4 input, a native AniList HTTPS transport, and a bounded AniList JSON parser. The Browse screen can request public trending metadata. The parser has host-side tests covering title, cover URL, and wide hero-banner fields.
 
-The Home screen uses a 1920x1080 native layout: a wide hero banner, centered navigation, three full-width quick-access cards, and two horizontal poster rows. Browse uses a twelve-title grid. Text is rendered with the bundled Inter variable TrueType font using the native stb_truetype rasterizer; there is no browser or webview. After the first frame has been displayed, Home starts a delayed background AniList refresh; the worker fetches trending metadata, up to twelve covers, and a hero image (falling back to the first cover if no banner exists). Compressed images stay in bounded RAM buffers, are downscaled before texture creation, and are never written to disk. Full schedule data, community functionality, and video playback are not yet complete. The layout work is being build-checked before a test package is offered. Pixel-for-pixel comparison against the original image still needs the reference image to be present for a direct visual check.
+The Home screen uses a 1920x1080 native layout with the electric-blue crescent/play mark, centered navigation, a full-width hero, three elevated quick-access cards, two horizontal poster rows, and a controller legend at the bottom safe area. Browse uses a twelve-title, five-column grid. Text is rendered with the bundled Inter variable TrueType font using the native stb_truetype rasterizer; there is no browser or webview. After the first frame is presented, Home starts a background AniList refresh; the worker fetches trending metadata, up to twelve covers, and a hero image (falling back to the first cover if no banner exists). Compressed images stay in bounded RAM buffers, are downscaled before texture creation, and are never written to disk. The AniList transport retains platform certificate verification. Separate live seasonal and schedule data, community services, SDL_ttf typography, and libSceAvPlayer playback remain unimplemented; the corresponding design screens must not imply that these services are connected. Pixel-for-pixel comparison against the supplied design still requires a runnable PS4 build or renderer screenshot.
 
 ## Build requirements
 

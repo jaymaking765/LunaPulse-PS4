@@ -18,7 +18,7 @@
 #define NAV_COUNT 5
 
 static const char *nav_labels[NAV_COUNT] = {
-    "HOME", "BROWSE", "SCHEDULE", "COMMUNITY", "PROFILE"
+    "Home", "Browse", "Schedule", "Community", "Profile"
 };
 static int selected_nav = 0;
 static int content_focus = 0;
@@ -129,7 +129,7 @@ static void fill(SDL_Renderer *renderer, int x, int y, int w, int h,
 
 static int text_pixel_size(int scale) {
     if (scale >= 4) return 48;
-    if (scale >= 2) return 24;
+    if (scale >= 2) return 26;
     return 18;
 }
 
@@ -186,6 +186,29 @@ static void draw_avatar_icon(SDL_Renderer *renderer, int cx, int cy) {
         for (int x = -10; x <= 10; ++x)
             if (x * x + (y - 5) * (y - 5) <= 100)
                 SDL_RenderDrawPoint(renderer, cx + x, cy + y - 1);
+}
+
+static void draw_filled_circle(SDL_Renderer *renderer, int cx, int cy,
+                               int radius, Uint8 red, Uint8 green, Uint8 blue,
+                               Uint8 alpha) {
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(renderer, red, green, blue, alpha);
+    for (int dy = -radius; dy <= radius; ++dy) {
+        int dx = (int)sqrtf((float)(radius * radius - dy * dy));
+        SDL_RenderDrawLine(renderer, cx - dx, cy + dy, cx + dx, cy + dy);
+    }
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+}
+
+static void draw_brand_mark(SDL_Renderer *renderer, int x, int y) {
+    /* A layered crescent and play glyph, drawn as native SDL primitives. */
+    draw_filled_circle(renderer, x + 20, y + 20, 22, 0, 168, 255, 32);
+    draw_filled_circle(renderer, x + 20, y + 20, 19, 0, 168, 255, 255);
+    draw_filled_circle(renderer, x + 29, y + 14, 17, 11, 13, 18, 255);
+    SDL_SetRenderDrawColor(renderer, 0, 168, 255, 255);
+    SDL_RenderDrawLine(renderer, x + 17, y + 13, x + 31, y + 20);
+    SDL_RenderDrawLine(renderer, x + 31, y + 20, x + 17, y + 27);
+    SDL_RenderDrawLine(renderer, x + 17, y + 27, x + 17, y + 13);
 }
 
 static int content_item_count(void) {
@@ -465,7 +488,7 @@ static void request_anilist_refresh(void) {
 
 static void move_content_grid(int dx, int dy) {
     int count = content_item_count();
-    int columns = selected_nav == 0 ? 6 : (selected_nav == 1 ? 3 : 1);
+    int columns = selected_nav == 0 ? 6 : (selected_nav == 1 ? 5 : 1);
     int rows = (count + columns - 1) / columns;
     int column, row, next_column, next_row, next_item;
 
@@ -602,13 +625,13 @@ static void draw_ui(SDL_Renderer *renderer) {
     int home_catalog_ready = 0;
     int home_catalog_loading = 0;
     static const char *popular[] = {
-        "SOLO LEVELING","MASHLE","FRIEREN","APOTHECARY","KAIJU NO 8",
-        "DEMON SLAYER","WIND BREAKER","REINCARNATED","JELLYFISH","HERO ACADEMIA"
+        "Solo Leveling","Mashle","Frieren","Apothecary Diaries","Kaiju No. 8",
+        "Demon Slayer","Wind Breaker","Reincarnated","Jellyfish","My Hero Academia"
     };
     static const char *trending[] = {
-        "ONE PIECE","JUJUTSU KAISEN","ATTACK ON TITAN","SPY X FAMILY",
-        "CHAINSAW MAN","DRAGON BALL","BLACK CLOVER","TOKYO REVENGERS",
-        "BLUE LOCK","RE ZERO"
+        "One Piece","Jujutsu Kaisen","Attack on Titan","Spy x Family",
+        "Chainsaw Man","Dragon Ball","Black Clover","Tokyo Revengers",
+        "Blue Lock","Re:Zero"
     };
     if (anilist_mutex) {
         SDL_LockMutex(anilist_mutex);
@@ -620,22 +643,9 @@ static void draw_ui(SDL_Renderer *renderer) {
 
     /* Header: moon wordmark, centered primary tabs, utility actions. */
     fill(renderer, 0, 0, SCREEN_W, 86, 11, 13, 18);
-    fill(renderer, 0, 84, SCREEN_W, 2, 20, 24, 33);
-    /* Reserve the far-left corner for the console's optional system
-       telemetry overlay, which is outside the application's SDL surface. */
-    fill(renderer, 276, 20, 46, 46, 0, 168, 255);
-    fill(renderer, 287, 14, 34, 58, 11, 13, 18);
-    fill(renderer, 300, 27, 5, 22, 37, 104, 190);
-    draw_text(renderer, 338, 38, "LUNAPULSE", 2, 244, 247, 252);
-    draw_text(renderer, 339, 61, "ANIME DISCOVERY", 1, 116, 143, 172);
-    /* Diagnostic hint stays visible so users know exactly where to retrieve
-       the crash log over FTP. */
-    if (lp_log_path[0]) {
-        draw_text(renderer, 18, SCREEN_H - 25, "DIAGNOSTIC LOG:", 1,
-                  116, 143, 172);
-        draw_text(renderer, 145, SCREEN_H - 25, lp_log_path, 1,
-                  190, 210, 230);
-    }
+    fill(renderer, 0, 84, SCREEN_W, 2, 42, 50, 68);
+    draw_brand_mark(renderer, 64, 21);
+    draw_text(renderer, 116, 31, "LunaPulse", 2, 241, 245, 252);
     static const int nav_x[NAV_COUNT] = {575, 730, 895, 1080, 1310};
     static const int nav_w[NAV_COUNT] = {112, 120, 152, 184, 112};
     for (int i = 0; i < NAV_COUNT; ++i) {
@@ -645,7 +655,7 @@ static void draw_ui(SDL_Renderer *renderer) {
             draw_outline(renderer, x, 19, w, 48, 0, 135, 255);
             fill(renderer, x + 14, 64, w - 28, 2, 0, 168, 255);
         }
-        draw_text(renderer, x + 12, 38, nav_labels[i], 2,
+        draw_text(renderer, x + 12, 38, nav_labels[i], 1,
                   i == selected_nav ? 240 : 178,
                   i == selected_nav ? 246 : 187,
                   i == selected_nav ? 255 : 202);
@@ -683,7 +693,7 @@ static void draw_ui(SDL_Renderer *renderer) {
         else if (anilist_error != 0)
             draw_text(renderer, 82, 119, "ANILIST OFFLINE  -  TRIANGLE TO RETRY", 2, 232, 166, 151);
         else if (anilist_count > 0)
-            draw_text(renderer, 82, 119, "TONIGHT'S ANIME STARTS HERE", 2, 0, 168, 255);
+            draw_text(renderer, 82, 119, "#1 IN ACTION", 1, 255, 255, 255);
         else
             draw_text(renderer, 82, 119, "YOUR ANIME DISCOVERY", 2, 0, 168, 255);
         char hero_title[ANILIST_TITLE_CAP] = "SOLO LEVELING";
@@ -697,56 +707,56 @@ static void draw_ui(SDL_Renderer *renderer) {
             SDL_UnlockMutex(anilist_mutex);
         }
         draw_text(renderer, 82, 158, hero_title, 4, 245, 247, 252);
-        draw_text(renderer, 82, 219, "FEATURED SERIES  /  ANILIST TRENDING", 2, 225, 231, 241);
-        draw_text(renderer, 82, 255, "Find your next favorite from the anime community's live catalog.", 1, 205, 211, 221);
-        draw_text(renderer, 82, 279, "Fresh discoveries, returning favorites and stories worth watching.", 1, 205, 211, 221);
-        panel(renderer, 82, 350, 196, 50, 0, 112, 237);
-        draw_text(renderer, 111, 366, "WATCH NOW", 2, 255, 255, 255);
+        draw_text(renderer, 82, 219, "S1  |  E1  I'M USED TO IT", 1, 0, 168, 255);
+        draw_text(renderer, 82, 255, "In a world where hunters battle monsters from dimensional gates,", 1, 148, 163, 184);
+        draw_text(renderer, 82, 279, "E-rank hunter Sung Jinwoo is the weakest of them all.", 1, 148, 163, 184);
+        panel(renderer, 82, 350, 196, 50, 0, 168, 255);
+        draw_text(renderer, 111, 366, "Watch Now", 1, 11, 13, 18);
         panel(renderer, 296, 350, 170, 50, 20, 24, 33);
-        draw_outline(renderer, 296, 350, 170, 50, 61, 83, 108);
-        draw_text(renderer, 331, 366, "MORE INFO", 2, 231, 237, 246);
+        draw_outline(renderer, 296, 350, 170, 50, 42, 50, 68);
+        draw_text(renderer, 331, 366, "More Info", 1, 241, 245, 252);
 
         /* Three evenly spaced quick-access cards spanning the full width. */
-        panel(renderer, 48, 430, 592, 104, 20, 24, 33);
-        panel(renderer, 664, 430, 592, 104, 20, 24, 33);
-        panel(renderer, 1280, 430, 592, 104, 20, 24, 33);
-        draw_outline(renderer, 48, 430, 592, 104, 35, 48, 67);
-        draw_outline(renderer, 664, 430, 592, 104, 35, 48, 67);
-        draw_outline(renderer, 1280, 430, 592, 104, 35, 48, 67);
-        fill(renderer, 64, 442, 92, 80, 11, 13, 18);
-        fill(renderer, 680, 442, 92, 80, 11, 13, 18);
-        fill(renderer, 1296, 442, 92, 80, 11, 13, 18);
+        panel(renderer, 64, 430, 568, 104, 20, 24, 33);
+        panel(renderer, 676, 430, 568, 104, 20, 24, 33);
+        panel(renderer, 1288, 430, 568, 104, 20, 24, 33);
+        draw_outline(renderer, 64, 430, 568, 104, 42, 50, 68);
+        draw_outline(renderer, 676, 430, 568, 104, 42, 50, 68);
+        draw_outline(renderer, 1288, 430, 568, 104, 42, 50, 68);
+        fill(renderer, 80, 442, 92, 80, 11, 13, 18);
+        fill(renderer, 692, 442, 92, 80, 11, 13, 18);
+        fill(renderer, 1304, 442, 92, 80, 11, 13, 18);
         if (anilist_mutex) {
             SDL_LockMutex(anilist_mutex);
-            draw_cached_cover(renderer, 0, 64, 442, 92, 80);
-            draw_cached_cover(renderer, 1, 680, 442, 92, 80);
-            draw_cached_cover(renderer, 2, 1296, 442, 92, 80);
+            draw_cached_cover(renderer, 0, 80, 442, 92, 80);
+            draw_cached_cover(renderer, 1, 692, 442, 92, 80);
+            draw_cached_cover(renderer, 2, 1304, 442, 92, 80);
             SDL_UnlockMutex(anilist_mutex);
         }
         char saved_count_label[64];
         snprintf(saved_count_label, sizeof(saved_count_label), "%d SAVED TITLES",
                  watchlist_count());
-        draw_text(renderer, 176, 449, "MY WATCHLIST", 2, 240, 243, 249);
-        draw_text(renderer, 176, 476, saved_count_label, 1, 190, 200, 214);
-        draw_text(renderer, 176, 505, "OPEN PROFILE", 1, 0, 168, 255);
-        draw_text(renderer, 792, 449, "TRENDING NOW", 2, 240, 243, 249);
-        draw_text(renderer, 792, 476, home_catalog_ready ? "LIVE ANILIST DISCOVERIES" :
-                  (home_catalog_loading ? "UPDATING THE CATALOG..." : "CATALOG READY TO LOAD"),
+        draw_text(renderer, 192, 449, "My Watchlist", 1, 240, 243, 249);
+        draw_text(renderer, 192, 476, saved_count_label, 1, 148, 163, 184);
+        draw_text(renderer, 192, 503, "OPEN PROFILE", 1, 0, 168, 255);
+        draw_text(renderer, 808, 449, "Airing Now", 1, 240, 243, 249);
+        draw_text(renderer, 808, 476, home_catalog_loading ? "UPDATING ANILIST..." :
+                  (home_catalog_ready ? "SCHEDULE NOT CONNECTED" : "SCHEDULE NOT LOADED"),
                   1, 215, 222, 233);
-        draw_text(renderer, 792, 503, "PRESS TRIANGLE TO REFRESH", 1, 150, 163, 180);
-        draw_text(renderer, 1408, 449, "FIND YOUR NEXT SERIES", 2, 240, 243, 249);
-        draw_text(renderer, 1408, 476, "BROWSE TV, MOVIES AND MORE", 1, 215, 222, 233);
-        draw_text(renderer, 1408, 503, "OPEN BROWSE", 1, 0, 168, 255);
+        draw_text(renderer, 808, 503, "Weekly release data is unavailable", 1, 148, 163, 184);
+        draw_text(renderer, 1420, 449, "This Season", 1, 240, 243, 249);
+        draw_text(renderer, 1420, 476, "SEASON CATALOG NOT LOADED", 1, 148, 163, 184);
+        draw_text(renderer, 1420, 503, "Browse available trending titles", 1, 148, 163, 184);
 
-        draw_text(renderer, 48, 567, "POPULAR THIS SEASON", 2, 239, 243, 249);
-        draw_text(renderer, 360, 570, "CURATED FOR YOUR NEXT BINGE", 1, 119, 137, 158);
+        draw_text(renderer, 64, 567, "AniList Trending", 1, 239, 243, 249);
+        draw_text(renderer, 360, 570, "LIVE CATALOG TITLES", 1, 119, 137, 158);
         for (int i = 0; i < 6; ++i)
-            poster_card(renderer, 48 + i * 300, 596, 176, 190, i,
+            poster_card(renderer, 64 + i * 300, 596, 176, 180, i,
                         content_focus && selected_item == i, popular[i]);
-        draw_text(renderer, 48, 806, "TRENDING NOW", 2, 239, 243, 249);
-        draw_text(renderer, 300, 809, "WHAT ANIME FANS ARE WATCHING", 1, 119, 137, 158);
+        draw_text(renderer, 64, 800, "More Trending", 1, 239, 243, 249);
+        draw_text(renderer, 300, 809, "MORE FROM ANILIST", 1, 119, 137, 158);
         for (int i = 0; i < 6; ++i)
-            poster_card(renderer, 48 + i * 300, 835, 176, 190, i + 6,
+            poster_card(renderer, 64 + i * 300, 825, 176, 145, i + 6,
                         content_focus && selected_item == i + 6, trending[i]);
 
     } else {
@@ -778,31 +788,31 @@ static void draw_ui(SDL_Renderer *renderer) {
                 for (size_t i = 0; i < anilist_count && i < ANILIST_RESULT_CAP; ++i) {
                     const char *name = anilist_items[i].english[0]
                         ? anilist_items[i].english : anilist_items[i].romaji;
-                    int x = 48 + (int)(i % 3) * 610;
-                    int y = 340 + (int)(i / 3) * 160;
-                    panel(renderer, x, y, 570, 140, 20, 24, 33);
-                    fill(renderer, x + 14, y + 12, 94, 116, 11, 13, 18);
-                    draw_cached_cover(renderer, i, x + 14, y + 12, 94, 116);
-                    draw_text(renderer, x + 126, y + 20, name, 2, 240, 244, 251);
-                    draw_text(renderer, x + 126, y + 56, "ANILIST TRENDING", 1, 0, 168, 255);
+                    int x = 64 + (int)(i % 5) * 358;
+                    int y = 340 + (int)(i / 5) * 205;
+                    panel(renderer, x, y, 342, 180, 20, 24, 33);
+                    fill(renderer, x + 12, y + 12, 90, 156, 11, 13, 18);
+                    draw_cached_cover(renderer, i, x + 12, y + 12, 90, 156);
+                    draw_text(renderer, x + 114, y + 20, name, 1, 240, 244, 251);
+                    draw_text(renderer, x + 114, y + 56, "ANILIST TRENDING", 1, 0, 168, 255);
                     if (anilist_items[i].episodes > 0) {
                         char meta[64];
                         snprintf(meta, sizeof(meta), "EPISODES: %d", anilist_items[i].episodes);
-                        draw_text(renderer, x + 126, y + 82, meta, 1, 180, 191, 207);
+                        draw_text(renderer, x + 114, y + 92, meta, 1, 180, 191, 207);
                     }
                     if (anilist_items[i].average_score > 0) {
                         char score[64];
                         snprintf(score, sizeof(score), "SCORE: %d/100",
                                  anilist_items[i].average_score);
-                        draw_text(renderer, x + 126, y + 104, score, 1, 180, 191, 207);
+                        draw_text(renderer, x + 114, y + 118, score, 1, 180, 191, 207);
                     }
                     if (content_focus && selected_item == (int)i)
-                        draw_outline(renderer, x - 3, y - 3, 576, 146, 0, 168, 255);
+                        draw_outline(renderer, x - 3, y - 3, 348, 186, 0, 168, 255);
                 }
             }
             SDL_UnlockMutex(anilist_mutex);
             }
-            draw_text(renderer, 48, 1010,
+            draw_text(renderer, 48, 964,
                       anilist_loading ? "LOADING COVER ART..." : "TRIANGLE / R  REFRESH TRENDING",
                       1, 150, 163, 180);
         } else if (selected_nav == 2) {
@@ -845,9 +855,9 @@ static void draw_ui(SDL_Renderer *renderer) {
     }
 
     /* Controller legend at the bottom edge, as in the supplied concept. */
-    fill(renderer, 0, 1078, SCREEN_W, 2, 34, 41, 50);
-    draw_text(renderer, 20, 1054,
-              "D-PAD / STICKS MOVE    L1/R1 TABS    X SELECT    O BACK    SQUARE SAVE    TRIANGLE REFRESH",
+    fill(renderer, 0, 1000, SCREEN_W, 2, 42, 50, 68);
+    draw_text(renderer, 64, 1014,
+              "X Select    O Back    TRIANGLE Search    L1/R1 Switch Tab",
               1, 174, 185, 199);
 }
 
@@ -1156,10 +1166,9 @@ int main(int argc, char **argv) {
     }
 
     SDL_Log("Startup stage: software renderer created");
-    /* Keep startup offline and lightweight. The image decoder initializes
-       lazily on the render thread when the first downloaded image is ready.
-       AniList networking initializes inside its owned worker, not on the
-       SDL/UI startup thread. A missing font must not terminate the app. */
+    /* Keep startup lightweight. The image decoder initializes lazily on the
+       render thread; networking starts in an owned worker after first present.
+       A missing font must not terminate the app. */
     if (lp_font_init(renderer) != 0)
         SDL_Log("LunaPulse: Inter font unavailable; text rendering disabled");
     else
@@ -1170,13 +1179,12 @@ int main(int argc, char **argv) {
     if (!anilist_mutex)
         SDL_Log("LunaPulse: AniList mutex unavailable: %s", SDL_GetError());
 
-    /* Keep network access opt-in while launch stability is verified.
-       AniList refresh starts only after the user presses Triangle or R. */
     initialize_dualshock4();
     SDL_Log("Startup stage: entering main loop");
     {
         Uint32 last_heartbeat = SDL_GetTicks();
         unsigned int frame_count = 0;
+        int initial_refresh_started = 0;
         while (running) {
             ++frame_count;
             if (SDL_GetTicks() - last_heartbeat >= 10000) {
@@ -1185,14 +1193,18 @@ int main(int argc, char **argv) {
                 frame_count = 0;
                 last_heartbeat = SDL_GetTicks();
             }
-        handle_events();
-        handle_dualshock4();
-        draw_ui(renderer);
-        /* OpenOrbis SDL2 sample presents surface-renderer output this way. */
-        if (SDL_UpdateWindowSurface(window) != 0) {
-            SDL_Log("LunaPulse: window surface update failed: %s", SDL_GetError());
-            running = 0;
-        }
+            handle_events();
+            handle_dualshock4();
+            draw_ui(renderer);
+            /* OpenOrbis SDL2 sample presents surface-renderer output this way. */
+            if (SDL_UpdateWindowSurface(window) != 0) {
+                SDL_Log("LunaPulse: window surface update failed: %s", SDL_GetError());
+                running = 0;
+            }
+            if (running && !initial_refresh_started) {
+                initial_refresh_started = 1;
+                request_anilist_refresh();
+            }
             SDL_Delay(33);
         }
     }
