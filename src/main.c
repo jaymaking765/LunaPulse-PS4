@@ -472,11 +472,38 @@ static void panel(SDL_Renderer *r, int x, int y, int w, int h,
 static void draw_cached_cover(SDL_Renderer *renderer, size_t index,
                               int x, int y, int width, int height);
 
+static void draw_poster_fallback(SDL_Renderer *r, int x, int y, int w, int h,
+                                 int index) {
+    static const Uint8 palette[6][3] = {
+        {24, 73, 112}, {67, 48, 105}, {25, 91, 91},
+        {104, 58, 48}, {55, 73, 112}, {92, 58, 94}
+    };
+    const Uint8 *p = palette[index % 6];
+    for (int row = 0; row < h; row += 4) {
+        int fade = row * 42 / (h ? h : 1);
+        Uint8 red = (Uint8)(p[0] - (p[0] > fade ? fade : p[0] / 2));
+        Uint8 green = (Uint8)(p[1] - (p[1] > fade ? fade : p[1] / 2));
+        Uint8 blue = (Uint8)(p[2] - (p[2] > fade ? fade : p[2] / 2));
+        SDL_SetRenderDrawColor(r, red, green, blue, 255);
+        SDL_Rect band = {x, y + row, w, 4};
+        SDL_RenderFillRect(r, &band);
+    }
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(r, 210, 229, 255, 28);
+    for (int line = -h; line < w; line += 34)
+        SDL_RenderDrawLine(r, x + line, y + h, x + line + h / 2, y);
+    SDL_SetRenderDrawColor(r, 0, 8, 20, 125);
+    SDL_Rect lower = {x, y + h * 2 / 3, w, h / 3};
+    SDL_RenderFillRect(r, &lower);
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
+    draw_outline(r, x + 9, y + 9, w - 18, h - 18, 130, 174, 210);
+}
+
 static void poster_card(SDL_Renderer *r, int x, int y, int w, int h,
                         int index, int selected, const char *title) {
     char live_title[ANILIST_TITLE_CAP];
     const char *display_title = title;
-    fill(r, x, y, w, h, 20, 24, 33);
+    draw_poster_fallback(r, x, y, w, h, index);
     if (index >= 0 && index < ANILIST_RESULT_CAP && anilist_mutex) {
         SDL_LockMutex(anilist_mutex);
         if ((size_t)index < anilist_count) {
@@ -492,9 +519,9 @@ static void poster_card(SDL_Renderer *r, int x, int y, int w, int h,
         draw_outline(r, x - 4, y - 4, w + 8, h + 8, 0, 168, 255);
         draw_outline(r, x - 2, y - 2, w + 4, h + 4, 0, 168, 255);
     } else {
-        draw_outline(r, x, y, w, h, 35, 42, 54);
+        draw_outline(r, x, y, w, h, 48, 65, 88);
     }
-    draw_text(r, x + 3, y + h + 8, display_title, 1, 222, 226, 235);
+    draw_text(r, x + 3, y + h + 7, display_title, 1, 222, 226, 235);
 }
 
 static void draw_ui(SDL_Renderer *renderer) {
@@ -615,11 +642,11 @@ static void draw_ui(SDL_Renderer *renderer) {
 
         draw_text(renderer, 48, 567, "POPULAR THIS SEASON", 2, 239, 243, 249);
         for (int i = 0; i < 6; ++i)
-            poster_card(renderer, 48 + i * 300, 596, 180, 180, i,
+            poster_card(renderer, 48 + i * 300, 596, 168, 218, i,
                         content_focus && selected_item == i, popular[i]);
         draw_text(renderer, 48, 806, "TRENDING NOW", 2, 239, 243, 249);
         for (int i = 0; i < 6; ++i)
-            poster_card(renderer, 48 + i * 300, 835, 180, 180, i + 6,
+            poster_card(renderer, 48 + i * 300, 835, 168, 218, i + 6,
                         content_focus && selected_item == i + 6, trending[i]);
 
     } else {
@@ -861,11 +888,22 @@ static void handle_dualshock4(void) {
             if (state.rightStick.x < 72) horizontal_axis = -1;
             else if (state.rightStick.x > 184) horizontal_axis = 1;
         }
+        if (state.leftStick.y < 72) vertical_axis = -1;
+        else if (state.leftStick.y > 184) vertical_axis = 1;
+        if (vertical_axis == 0) {
+            if (state.rightStick.y < 72) vertical_axis = -1;
+            else if (state.rightStick.y > 184) vertical_axis = 1;
+        }
         if (state.buttons & ORBIS_PAD_BUTTON_LEFT) direction = -1;
         else if (state.buttons & ORBIS_PAD_BUTTON_RIGHT) direction = 1;
         else direction = horizontal_axis;
         direction = direction_repeat(direction);
         if (direction) move_nav(direction);
+        else if ((state.buttons & ORBIS_PAD_BUTTON_DOWN) || vertical_axis > 0) {
+            content_focus = 1;
+            selected_item = 0;
+            direction_repeat(0);
+        }
     } else {
         direction_repeat(0);
     }
