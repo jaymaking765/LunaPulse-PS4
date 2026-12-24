@@ -386,10 +386,33 @@ static void request_anilist_refresh(void) {
     }
 }
 
-static void move_content(int direction) {
+static void move_content_grid(int dx, int dy) {
     int count = content_item_count();
-    if (count <= 0 || direction == 0) return;
-    selected_item = (selected_item + direction + count) % count;
+    int columns = selected_nav == 0 ? 6 : (selected_nav == 1 ? 3 : 1);
+    int rows = (count + columns - 1) / columns;
+    int column, row, next_column, next_row, next_item;
+
+    if (count <= 0 || (dx == 0 && dy == 0)) return;
+    if (selected_item < 0 || selected_item >= count) selected_item = 0;
+    column = selected_item % columns;
+    row = selected_item / columns;
+    next_column = column + dx;
+    next_row = row + dy;
+
+    if (next_column < 0) next_column = columns - 1;
+    if (next_column >= columns) next_column = 0;
+    if (next_row < 0) next_row = rows - 1;
+    if (next_row >= rows) next_row = 0;
+    next_item = next_row * columns + next_column;
+    if (next_item >= count) next_item = count - 1;
+    selected_item = next_item;
+}
+
+static void move_content(int direction) {
+    if (selected_nav == 0 || selected_nav == 1)
+        move_content_grid(direction, 0);
+    else
+        move_content_grid(0, direction);
 }
 
 /* Repeat held D-pad/stick directions at a controlled rate. The first move is
@@ -790,11 +813,23 @@ static void handle_dualshock4(void) {
             else if (state.rightStick.x > 184) right_horizontal_axis = 1;
             horizontal_axis = right_horizontal_axis;
         }
+        if (state.leftStick.y < 72) vertical_axis = -1;
+        else if (state.leftStick.y > 184) vertical_axis = 1;
+        if (vertical_axis == 0) {
+            if (state.rightStick.y < 72) vertical_axis = -1;
+            else if (state.rightStick.y > 184) vertical_axis = 1;
+        }
         if (state.buttons & ORBIS_PAD_BUTTON_LEFT) direction = -1;
         else if (state.buttons & ORBIS_PAD_BUTTON_RIGHT) direction = 1;
-        else direction = horizontal_axis;
+        else if (state.buttons & ORBIS_PAD_BUTTON_UP) direction = -2;
+        else if (state.buttons & ORBIS_PAD_BUTTON_DOWN) direction = 2;
+        else if (horizontal_axis != 0) direction = horizontal_axis;
+        else if (vertical_axis != 0) direction = vertical_axis < 0 ? -2 : 2;
         direction = direction_repeat(direction);
-        if (direction) move_content(direction);
+        if (direction == -1) move_content_grid(-1, 0);
+        else if (direction == 1) move_content_grid(1, 0);
+        else if (direction == -2) move_content_grid(0, -1);
+        else if (direction == 2) move_content_grid(0, 1);
     } else if (content_focus && !detail_open) {
         if (state.leftStick.y < 72) vertical_axis = -1;
         else if (state.leftStick.y > 184) vertical_axis = 1;
