@@ -328,7 +328,9 @@ static void draw_cached_cover(SDL_Renderer *renderer, size_t index,
     SDL_Rect destination = {x, y, width, height};
     if (!cover_slots[index].texture && cover_slots[index].bytes) {
         cover_slots[index].texture = lp_image_texture_from_memory(
-            renderer, cover_slots[index].bytes, cover_slots[index].length);
+            renderer, cover_slots[index].bytes, cover_slots[index].length,
+            index == ANILIST_RESULT_CAP ? 1920 : 512,
+            index == ANILIST_RESULT_CAP ? 512 : 512);
         free(cover_slots[index].bytes);
         cover_slots[index].bytes = NULL;
         cover_slots[index].length = 0;
