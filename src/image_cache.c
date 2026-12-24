@@ -33,14 +33,16 @@ int lp_image_cache_init(void)
 }
 
 SDL_Texture *lp_image_texture_from_memory(SDL_Renderer *renderer,
-                                          const void *bytes, size_t length)
+                                          const void *bytes, size_t length,
+                                          int max_width, int max_height)
 {
     SDL_RWops *stream;
     SDL_Surface *surface;
+    SDL_Surface *scaled = NULL;
     SDL_Texture *texture;
 
     if (!renderer || !bytes || length == 0 || length > LP_IMAGE_MAX_BYTES ||
-        length > (size_t)INT_MAX) {
+        length > (size_t)INT_MAX || max_width <= 0 || max_height <= 0) {
         SDL_SetError("LunaPulse: invalid or oversized image buffer");
         return NULL;
     }
@@ -70,7 +72,28 @@ SDL_Texture *lp_image_texture_from_memory(SDL_Renderer *renderer,
         return NULL;
     }
 
-    texture = SDL_CreateTextureFromSurface(renderer, surface);
+    /* Keep decoded artwork small enough for a console UI texture cache.
+       Preserve aspect ratio and never upscale small source images. */
+    if (surface->w > max_width || surface->h > max_height) {
+        float scale_x = (float)max_width / (float)surface->w;
+        float scale_y = (float)max_height / (float)surface->h;
+        float scale = scale_x < scale_y ? scale_x : scale_y;
+        int scaled_w = (int)((float)surface->w * scale + 0.5f);
+        int scaled_h = (int)((float)surface->h * scale + 0.5f);
+        if (scaled_w < 1) scaled_w = 1;
+        if (scaled_h < 1) scaled_h = 1;
+        scaled = SDL_CreateRGBSurfaceWithFormat(
+            0, scaled_w, scaled_h, 32, SDL_PIXELFORMAT_RGBA32);
+        if (!scaled || SDL_BlitScaled(surface, NULL, scaled, NULL) != 0) {
+            if (scaled) SDL_FreeSurface(scaled);
+            SDL_FreeSurface(surface);
+            SDL_SetError("LunaPulse: artwork downscale failed: %s", SDL_GetError());
+            return NULL;
+        }
+    }
+
+    texture = SDL_CreateTextureFromSurface(renderer, scaled ? scaled : surface);
+    if (scaled) SDL_FreeSurface(scaled);
     SDL_FreeSurface(surface);
     if (!texture) {
         SDL_SetError("LunaPulse: texture creation failed: %s", SDL_GetError());
