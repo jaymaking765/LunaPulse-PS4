@@ -525,6 +525,8 @@ static void poster_card(SDL_Renderer *r, int x, int y, int w, int h,
 }
 
 static void draw_ui(SDL_Renderer *renderer) {
+    int home_catalog_ready = 0;
+    int home_catalog_loading = 0;
     static const char *popular[] = {
         "SOLO LEVELING","MASHLE","FRIEREN","APOTHECARY","KAIJU NO 8",
         "DEMON SLAYER","WIND BREAKER","REINCARNATED","JELLYFISH","HERO ACADEMIA"
@@ -534,6 +536,12 @@ static void draw_ui(SDL_Renderer *renderer) {
         "CHAINSAW MAN","DRAGON BALL","BLACK CLOVER","TOKYO REVENGERS",
         "BLUE LOCK","RE ZERO"
     };
+    if (anilist_mutex) {
+        SDL_LockMutex(anilist_mutex);
+        home_catalog_ready = anilist_count > 0;
+        home_catalog_loading = anilist_loading;
+        SDL_UnlockMutex(anilist_mutex);
+    }
     fill(renderer, 0, 0, SCREEN_W, SCREEN_H, 11, 13, 18);
 
     /* Header: moon wordmark, centered primary tabs, utility actions. */
@@ -640,8 +648,8 @@ static void draw_ui(SDL_Renderer *renderer) {
         draw_text(renderer, 176, 476, saved_count_label, 1, 190, 200, 214);
         draw_text(renderer, 176, 505, "OPEN PROFILE", 1, 0, 168, 255);
         draw_text(renderer, 792, 449, "TRENDING NOW", 2, 240, 243, 249);
-        draw_text(renderer, 792, 476, anilist_count > 0 ? "LIVE ANILIST DISCOVERIES" :
-                  (anilist_loading ? "UPDATING THE CATALOG..." : "CATALOG READY TO LOAD"),
+        draw_text(renderer, 792, 476, home_catalog_ready ? "LIVE ANILIST DISCOVERIES" :
+                  (home_catalog_loading ? "UPDATING THE CATALOG..." : "CATALOG READY TO LOAD"),
                   1, 215, 222, 233);
         draw_text(renderer, 792, 503, "PRESS TRIANGLE TO REFRESH", 1, 150, 163, 180);
         draw_text(renderer, 1408, 449, "FIND YOUR NEXT SERIES", 2, 240, 243, 249);
