@@ -22,7 +22,7 @@ The Home screen uses a 1920x1080 native layout with the electric-blue crescent/p
 
 ## Build requirements
 
-GitHub Actions installs OpenOrbis and LibOrbisPkg, runs host-side parser tests, compiles the native executable, packages the PS4 application, and validates the resulting package structure.
+GitHub Actions installs OpenOrbis and LibOrbisPkg, runs host-side parser tests, compiles the native executable, packages the PS4 application, and validates the resulting package structure. On each push to `main`, it also creates or updates the `latest` GitHub Release with the uncompressed `LunaPulse.pkg`; the existing workflow artifact upload remains available.
 
 - Application: LunaPulse
 - Title ID: LUNA00001
