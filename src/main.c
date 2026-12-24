@@ -633,16 +633,20 @@ static void draw_ui(SDL_Renderer *renderer) {
             draw_cached_cover(renderer, 2, 1296, 442, 92, 80);
             SDL_UnlockMutex(anilist_mutex);
         }
-        draw_text(renderer, 176, 449, "CONTINUE WATCHING", 2, 240, 243, 249);
-        draw_text(renderer, 176, 476, "SOLO LEVELING  S1 - E1", 1, 190, 200, 214);
-        fill(renderer, 176, 508, 300, 4, 46, 54, 65);
-        fill(renderer, 176, 508, 104, 4, 0, 168, 255);
-        draw_text(renderer, 792, 449, "AIRING NOW", 2, 240, 243, 249);
-        draw_text(renderer, 792, 476, "RISING OF THE SHIELD HERO", 1, 215, 222, 233);
-        draw_text(renderer, 792, 503, "EPISODE 7  -  NEW EPISODE", 1, 150, 163, 180);
-        draw_text(renderer, 1408, 449, "THIS SEASON", 2, 240, 243, 249);
-        draw_text(renderer, 1408, 476, "24 TITLES TO DISCOVER", 1, 215, 222, 233);
-        draw_text(renderer, 1408, 503, "VIEW SEASON", 1, 0, 168, 255);
+        char saved_count_label[64];
+        snprintf(saved_count_label, sizeof(saved_count_label), "%d SAVED TITLES",
+                 watchlist_count());
+        draw_text(renderer, 176, 449, "MY WATCHLIST", 2, 240, 243, 249);
+        draw_text(renderer, 176, 476, saved_count_label, 1, 190, 200, 214);
+        draw_text(renderer, 176, 505, "OPEN PROFILE", 1, 0, 168, 255);
+        draw_text(renderer, 792, 449, "TRENDING NOW", 2, 240, 243, 249);
+        draw_text(renderer, 792, 476, anilist_count > 0 ? "LIVE ANILIST DISCOVERIES" :
+                  (anilist_loading ? "UPDATING THE CATALOG..." : "CATALOG READY TO LOAD"),
+                  1, 215, 222, 233);
+        draw_text(renderer, 792, 503, "PRESS TRIANGLE TO REFRESH", 1, 150, 163, 180);
+        draw_text(renderer, 1408, 449, "FIND YOUR NEXT SERIES", 2, 240, 243, 249);
+        draw_text(renderer, 1408, 476, "BROWSE TV, MOVIES AND MORE", 1, 215, 222, 233);
+        draw_text(renderer, 1408, 503, "OPEN BROWSE", 1, 0, 168, 255);
 
         draw_text(renderer, 48, 567, "POPULAR THIS SEASON", 2, 239, 243, 249);
         draw_text(renderer, 360, 570, "CURATED FOR YOUR NEXT BINGE", 1, 119, 137, 158);
@@ -795,6 +799,7 @@ static void initialize_dualshock4(void) {
 
 static void handle_dualshock4(void) {
     OrbisPadData state;
+    OrbisPadData button_state;
     uint32_t pressed;
     int direction = 0;
     int horizontal_axis = 0;
@@ -803,11 +808,15 @@ static void handle_dualshock4(void) {
     int l2_pressed;
     int r2_pressed;
 
-    /* scePadReadState returns button-only state on this SDK. Use scePadRead
-       for the full sample: analog sticks and L2/R2 pressure are required. */
+    /* Poll both documented paths: ReadState is the reliable digital
+       button snapshot; Read supplies stick axes and analog trigger pressure.
+       Both APIs return zero on success in the OpenOrbis Pad library. */
     memset(&state, 0, sizeof(state));
-    if (pad_handle < 0 || scePadRead(pad_handle, &state, 1) != 0)
-        return;
+    memset(&button_state, 0, sizeof(button_state));
+    if (pad_handle < 0) return;
+    if (scePadReadState(pad_handle, &button_state) != 0) return;
+    if (scePadRead(pad_handle, &state, 1) != 0) return;
+    state.buttons = button_state.buttons;
 
     if (!pad_state_initialized) {
         previous_pad_buttons = state.buttons;
