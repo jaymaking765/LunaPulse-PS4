@@ -48,6 +48,7 @@ static int repeated_direction = 0;
 static Uint32 direction_repeat_at = 0;
 static int previous_l2_pressed = 0;
 static int previous_r2_pressed = 0;
+static int pad_state_initialized = 0;
 
 static void fill(SDL_Renderer *renderer, int x, int y, int w, int h,
                  Uint8 red, Uint8 green, Uint8 blue) {
@@ -775,6 +776,15 @@ static void handle_dualshock4(void) {
     if (pad_handle < 0 || scePadRead(pad_handle, &state, 1) != 0)
         return;
 
+    if (!pad_state_initialized) {
+        previous_pad_buttons = state.buttons;
+        previous_l2_pressed = state.analogButtons.l2 >= 150 ||
+                              (state.buttons & ORBIS_PAD_BUTTON_L2) != 0;
+        previous_r2_pressed = state.analogButtons.r2 >= 150 ||
+                              (state.buttons & ORBIS_PAD_BUTTON_R2) != 0;
+        pad_state_initialized = 1;
+        return;
+    }
     pressed = state.buttons & ~previous_pad_buttons;
     previous_pad_buttons = state.buttons;
 
@@ -847,6 +857,10 @@ static void handle_dualshock4(void) {
     } else if (!detail_open) {
         if (state.leftStick.x < 72) horizontal_axis = -1;
         else if (state.leftStick.x > 184) horizontal_axis = 1;
+        if (horizontal_axis == 0) {
+            if (state.rightStick.x < 72) horizontal_axis = -1;
+            else if (state.rightStick.x > 184) horizontal_axis = 1;
+        }
         if (state.buttons & ORBIS_PAD_BUTTON_LEFT) direction = -1;
         else if (state.buttons & ORBIS_PAD_BUTTON_RIGHT) direction = 1;
         else direction = horizontal_axis;
