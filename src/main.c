@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #define SCREEN_W 1920
 #define SCREEN_H 1080
@@ -49,6 +50,67 @@ static Uint32 direction_repeat_at = 0;
 static int previous_l2_pressed = 0;
 static int previous_r2_pressed = 0;
 static int pad_state_initialized = 0;
+
+static FILE *lp_log_file = NULL;
+static char lp_log_path[1024];
+
+static const char *lp_log_priority_name(SDL_LogPriority priority) {
+    switch (priority) {
+        case SDL_LOG_PRIORITY_VERBOSE: return "VERBOSE";
+        case SDL_LOG_PRIORITY_DEBUG: return "DEBUG";
+        case SDL_LOG_PRIORITY_INFO: return "INFO";
+        case SDL_LOG_PRIORITY_WARN: return "WARN";
+        case SDL_LOG_PRIORITY_ERROR: return "ERROR";
+        case SDL_LOG_PRIORITY_CRITICAL: return "CRITICAL";
+        default: return "UNKNOWN";
+    }
+}
+
+static void lp_log_output(void *userdata, int category,
+                          SDL_LogPriority priority, const char *message) {
+    FILE *file = (FILE *)userdata;
+    if (!file || !message) return;
+    fprintf(file, "[%10u ms] [%s] [cat:%d] %s\n",
+            (unsigned int)SDL_GetTicks(),
+            lp_log_priority_name(priority), category, message);
+    fflush(file);
+}
+
+/* Logs are stored in this app's SDL per-title writable data directory.
+   Flush every line so the last successful stage survives a hard crash. */
+static void lp_log_init(void) {
+    char *directory = SDL_GetPrefPath("LunaPulse", "LunaPulse");
+    int written;
+    if (!directory) {
+        SDL_Log("LunaPulse: cannot resolve log directory: %s", SDL_GetError());
+        return;
+    }
+    written = snprintf(lp_log_path, sizeof(lp_log_path), "%sLunaPulse.log",
+                       directory);
+    SDL_free(directory);
+    if (written <= 0 || (size_t)written >= sizeof(lp_log_path)) {
+        SDL_Log("LunaPulse: log path is invalid or too long");
+        return;
+    }
+    lp_log_file = fopen(lp_log_path, "ab");
+    if (!lp_log_file) {
+        SDL_Log("LunaPulse: cannot open log file at %s", lp_log_path);
+        return;
+    }
+    SDL_LogSetOutputFunction(lp_log_output, lp_log_file);
+    SDL_Log("============================================================");
+    SDL_Log("LunaPulse diagnostic session started");
+    SDL_Log("Log file: %s", lp_log_path);
+    SDL_Log("Build: %s %s", __DATE__, __TIME__);
+}
+
+static void lp_log_shutdown(void) {
+    if (!lp_log_file) return;
+    SDL_Log("LunaPulse diagnostic session ended normally");
+    SDL_LogSetOutputFunction(NULL, NULL);
+    fclose(lp_log_file);
+    lp_log_file = NULL;
+}
 
 static void fill(SDL_Renderer *renderer, int x, int y, int w, int h,
                  Uint8 red, Uint8 green, Uint8 blue) {
@@ -248,6 +310,7 @@ static int anilist_worker(void *unused) {
     int result;
     (void)unused;
     memset(parsed, 0, sizeof(parsed));
+    SDL_Log("AniList worker: started");
     result = anilist_fetch_trending(response, sizeof(response), &response_size);
     if (result == 0)
         result = anilist_parse_trending(response, response_size, parsed,
@@ -259,6 +322,8 @@ static int anilist_worker(void *unused) {
     }
     anilist_error = result;
     SDL_UnlockMutex(anilist_mutex);
+    SDL_Log("AniList metadata request/parse finished: result=%d items=%u",
+            result, (unsigned int)parsed_count);
 
     /* Fetch only the six covers currently shown by Browse. Compressed bytes
        are held in bounded RAM buffers; SDL textures are created later by the
@@ -307,6 +372,7 @@ static int anilist_worker(void *unused) {
     SDL_LockMutex(anilist_mutex);
     anilist_loading = 0;
     SDL_UnlockMutex(anilist_mutex);
+    SDL_Log("AniList worker: finished");
     return 0;
 }
 
@@ -820,7 +886,18 @@ static void handle_dualshock4(void) {
        twice and combining snapshots from different moments. */
     memset(&state, 0, sizeof(state));
     if (pad_handle < 0) return;
-    if (scePadRead(pad_handle, &state, 1) != 0) return;
+    {
+        int read_result = scePadRead(pad_handle, &state, 1);
+        if (read_result != 0) {
+            static Uint32 last_read_error_log = 0;
+            Uint32 now = SDL_GetTicks();
+            if (now - last_read_error_log >= 5000) {
+                SDL_Log("Controller read failed: result=%d", read_result);
+                last_read_error_log = now;
+            }
+            return;
+        }
+    }
 
     if (!pad_state_initialized) {
         previous_pad_buttons = state.buttons;
@@ -1021,13 +1098,18 @@ int main(int argc, char **argv) {
     /* Keep startup deliberately minimal while diagnosing PS4 launch freezes.
        Do not initialize SDL game-controller or audio subsystems here. */
     SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
+    SDL_Log("LunaPulse: entering SDL_Init");
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
         SDL_Log("LunaPulse: SDL video initialization failed: %s", SDL_GetError());
         return 1;
     }
 
+    lp_log_init();
+    SDL_Log("Startup stage: SDL video initialized");
+
     /* Match the OpenOrbis SDL2 sample: use a window surface rather than
        relying on fullscreen renderer presentation behavior. */
+    SDL_Log("Startup stage: creating window");
     SDL_Window *window = SDL_CreateWindow(
         "LunaPulse", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
         SCREEN_W, SCREEN_H, 0
@@ -1038,6 +1120,7 @@ int main(int argc, char **argv) {
         return 2;
     }
 
+    SDL_Log("Startup stage: window created");
     /* This is the surface-renderer sequence used by OpenOrbis' own SDL2
        sample: SDL_GetWindowSurface + SDL_CreateSoftwareRenderer. */
     SDL_Surface *window_surface = SDL_GetWindowSurface(window);
@@ -1056,13 +1139,17 @@ int main(int argc, char **argv) {
         return 4;
     }
 
+    SDL_Log("Startup stage: software renderer created");
     /* Keep startup offline and lightweight. The image decoder initializes
        lazily on the render thread when the first downloaded image is ready.
        AniList networking initializes inside its owned worker, not on the
        SDL/UI startup thread. A missing font must not terminate the app. */
     if (lp_font_init(renderer) != 0)
         SDL_Log("LunaPulse: Inter font unavailable; text rendering disabled");
+    else
+        SDL_Log("Startup stage: Inter font initialized");
     load_watchlist();
+    SDL_Log("Startup stage: watchlist loaded");
     anilist_mutex = SDL_CreateMutex();
     if (!anilist_mutex)
         SDL_Log("LunaPulse: AniList mutex unavailable: %s", SDL_GetError());
@@ -1070,8 +1157,18 @@ int main(int argc, char **argv) {
     /* Keep network access opt-in while launch stability is verified.
        AniList refresh starts only after the user presses Triangle or R. */
     initialize_dualshock4();
-
-    while (running) {
+    SDL_Log("Startup stage: entering main loop");
+    {
+        Uint32 last_heartbeat = SDL_GetTicks();
+        unsigned int frame_count = 0;
+        while (running) {
+            ++frame_count;
+            if (SDL_GetTicks() - last_heartbeat >= 10000) {
+                SDL_Log("Heartbeat: frames=%u nav=%d selected=%d focus=%d",
+                        frame_count, selected_nav, selected_item, content_focus);
+                frame_count = 0;
+                last_heartbeat = SDL_GetTicks();
+            }
         handle_events();
         handle_dualshock4();
         draw_ui(renderer);
@@ -1080,8 +1177,10 @@ int main(int argc, char **argv) {
             SDL_Log("LunaPulse: window surface update failed: %s", SDL_GetError());
             running = 0;
         }
-        SDL_Delay(33);
+            SDL_Delay(33);
+        }
     }
+    SDL_Log("Main loop exited; beginning shutdown");
 
     if (pad_handle >= 0)
         scePadClose(pad_handle);
@@ -1103,6 +1202,7 @@ int main(int argc, char **argv) {
     lp_font_shutdown();
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
+    lp_log_shutdown();
     SDL_Quit();
     return 0;
 }
