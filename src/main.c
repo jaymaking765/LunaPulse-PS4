@@ -642,11 +642,11 @@ static void draw_ui(SDL_Renderer *renderer) {
 
         draw_text(renderer, 48, 567, "POPULAR THIS SEASON", 2, 239, 243, 249);
         for (int i = 0; i < 6; ++i)
-            poster_card(renderer, 48 + i * 300, 596, 168, 218, i,
+            poster_card(renderer, 48 + i * 300, 596, 150, 190, i,
                         content_focus && selected_item == i, popular[i]);
         draw_text(renderer, 48, 806, "TRENDING NOW", 2, 239, 243, 249);
         for (int i = 0; i < 6; ++i)
-            poster_card(renderer, 48 + i * 300, 835, 168, 218, i + 6,
+            poster_card(renderer, 48 + i * 300, 835, 150, 190, i + 6,
                         content_focus && selected_item == i + 6, trending[i]);
 
     } else {
