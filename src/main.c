@@ -1031,10 +1031,25 @@ static void handle_dualshock4(void) {
         previous_r2_pressed = state.analogButtons.r2 >= 150 ||
                               (state.buttons & ORBIS_PAD_BUTTON_R2) != 0;
         pad_state_initialized = 1;
+        SDL_Log("Controller input initialized: connected=%u buttons=0x%08x",
+                (unsigned int)state.connected, (unsigned int)state.buttons);
         return;
     }
     pressed = state.buttons & ~previous_pad_buttons;
     previous_pad_buttons = state.buttons;
+
+    /* Emit one compact record per button edge, never once per held frame.
+       This gives crash reports enough raw input data to diagnose mappings. */
+    if (pressed) {
+        SDL_Log("Controller edge: pressed=0x%08x held=0x%08x "
+                "left=(%u,%u) right=(%u,%u) triggers=(%u,%u) nav=%d focus=%d item=%d",
+                (unsigned int)pressed, (unsigned int)state.buttons,
+                (unsigned int)state.leftStick.x, (unsigned int)state.leftStick.y,
+                (unsigned int)state.rightStick.x, (unsigned int)state.rightStick.y,
+                (unsigned int)state.analogButtons.l2,
+                (unsigned int)state.analogButtons.r2,
+                selected_nav, content_focus, selected_item);
+    }
 
     /* L2/R2 are analog triggers on a DS4; detect a deliberate pull once
        per press, independently of the digital shoulder button bits. */
