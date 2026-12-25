@@ -971,11 +971,12 @@ static void handle_dualshock4(void) {
     }
     {
         int read_result = scePadRead(pad_handle, &state, 1);
-        if (read_result != 0) {
+        if (read_result != 0 || !state.connected) {
             static Uint32 last_read_error_log = 0;
             Uint32 now = SDL_GetTicks();
             if (now - last_read_error_log >= 5000) {
-                SDL_Log("Controller read failed: result=%d; scheduling reconnect", read_result);
+                SDL_Log("Controller unavailable: read_result=%d connected=%u; scheduling reconnect",
+                        read_result, (unsigned int)state.connected);
                 last_read_error_log = now;
             }
             scePadClose(pad_handle);
