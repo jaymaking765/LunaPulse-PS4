@@ -895,7 +895,7 @@ static void draw_ui(SDL_Renderer *renderer) {
         draw_text(renderer, 320, 475,
                   "A synopsis is not included in the current lightweight AniList query.",
                   1, 174, 187, 204);
-        draw_text(renderer, 320, 545, "SQUARE / CROSS  ADD OR REMOVE FROM WATCHLIST",
+        draw_text(renderer, 320, 545, "CROSS  ADD OR REMOVE FROM WATCHLIST",
                   1, 240, 245, 251);
         draw_text(renderer, 320, 875, "CIRCLE  BACK", 1, 166, 180, 198);
     }
@@ -909,7 +909,7 @@ static void draw_ui(SDL_Renderer *renderer) {
     /* Controller legend at the bottom edge, as in the supplied concept. */
     fill(renderer, 0, 1000, SCREEN_W, 2, 42, 50, 68);
     draw_text(renderer, 64, 1014,
-              "X Select    O Back    TRIANGLE Search    L1/R1 Switch Tab",
+              "X Select    O Back    TRIANGLE Refresh AniList    L1/R1 Switch Tab",
               1, 174, 185, 199);
 }
 
