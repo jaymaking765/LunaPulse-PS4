@@ -226,26 +226,23 @@ static int content_item_count(void) {
 }
 
 static const char *selected_item_title(void) {
-    static const char *home_titles[] = {
-        "ANIME PICK 1", "ANIME PICK 2", "ANIME PICK 3",
-        "ANIME PICK 4", "ANIME PICK 5"
-    };
-    static const char *browse_titles[] = {
-        "DISCOVER COLLECTION 1", "DISCOVER COLLECTION 2",
-        "DISCOVER COLLECTION 3", "DISCOVER COLLECTION 4"
-    };
-    static const char *schedule_titles[] = {
-        "AIRING DAY 1", "AIRING DAY 2", "AIRING DAY 3",
-        "AIRING DAY 4", "AIRING DAY 5", "AIRING DAY 6"
-    };
-    static const char *community_titles[] = {
-        "LOCAL WATCHLIST", "COMMUNITY FEATURES"
-    };
-    if (selected_nav == 0) return home_titles[selected_item % 5];
-    if (selected_nav == 1) return browse_titles[selected_item % 4];
-    if (selected_nav == 2) return schedule_titles[selected_item % 6];
-    if (selected_nav == 3) return community_titles[selected_item % 2];
-    return "MY WATCHLIST";
+    static char title[ANILIST_TITLE_CAP];
+    if ((selected_nav == 0 || selected_nav == 1) && anilist_mutex) {
+        SDL_LockMutex(anilist_mutex);
+        if (selected_item >= 0 && (size_t)selected_item < anilist_count) {
+            const char *live = anilist_items[selected_item].english[0]
+                ? anilist_items[selected_item].english
+                : anilist_items[selected_item].romaji;
+            snprintf(title, sizeof(title), "%.127s", live);
+            SDL_UnlockMutex(anilist_mutex);
+            return title;
+        }
+        SDL_UnlockMutex(anilist_mutex);
+    }
+    if (selected_nav == 2) return "Airing schedule data unavailable";
+    if (selected_nav == 3) return "Community feed unavailable";
+    if (selected_nav == 4) return "My Watchlist";
+    return "Select a live AniList title";
 }
 
 static int watchlist_count(void) {
@@ -722,20 +719,27 @@ static void draw_ui(SDL_Renderer *renderer) {
             draw_text(renderer, 82, 119, "#1 IN ACTION", 1, 255, 255, 255);
         else
             draw_text(renderer, 82, 119, "YOUR ANIME DISCOVERY", 2, 0, 168, 255);
-        char hero_title[ANILIST_TITLE_CAP] = "SOLO LEVELING";
+        char hero_title[ANILIST_TITLE_CAP] = "DISCOVER ANIME";
+        char hero_meta[96] = "LIVE TRENDING  |  PRESS TRIANGLE TO LOAD";
         if (anilist_mutex) {
             SDL_LockMutex(anilist_mutex);
             if (anilist_count > 0) {
-                const char *live = anilist_items[0].english[0]
-                    ? anilist_items[0].english : anilist_items[0].romaji;
-                snprintf(hero_title, sizeof(hero_title), "%s", live);
+                const AnilistMedia *hero = &anilist_items[0];
+                const char *live = hero->english[0] ? hero->english : hero->romaji;
+                snprintf(hero_title, sizeof(hero_title), "%.127s", live);
+                snprintf(hero_meta, sizeof(hero_meta), "ANILIST TRENDING  |  ID %d", hero->id);
+                if (hero->episodes > 0) {
+                    size_t used = strlen(hero_meta);
+                    snprintf(hero_meta + used, sizeof(hero_meta) - used,
+                             "  |  %d EPISODES", hero->episodes);
+                }
             }
             SDL_UnlockMutex(anilist_mutex);
         }
         draw_text(renderer, 82, 158, hero_title, 4, 245, 247, 252);
-        draw_text(renderer, 82, 219, "S1  |  E1  I'M USED TO IT", 1, 0, 168, 255);
-        draw_text(renderer, 82, 255, "In a world where hunters battle monsters from dimensional gates,", 1, 148, 163, 184);
-        draw_text(renderer, 82, 279, "E-rank hunter Sung Jinwoo is the weakest of them all.", 1, 148, 163, 184);
+        draw_text(renderer, 82, 219, hero_meta, 1, 0, 168, 255);
+        draw_text(renderer, 82, 255, "Discover currently trending anime from the live AniList catalog.", 1, 148, 163, 184);
+        draw_text(renderer, 82, 279, "Refresh with Triangle or R. Artwork and metadata load in the background.", 1, 148, 163, 184);
         panel(renderer, 82, 350, 196, 50, 0, 168, 255);
         draw_text(renderer, 111, 366, "Watch Now", 1, 11, 13, 18);
         panel(renderer, 296, 350, 170, 50, 20, 24, 33);
@@ -874,9 +878,25 @@ static void draw_ui(SDL_Renderer *renderer) {
         draw_outline(renderer, 270, 110, 1380, 820, 0, 139, 255);
         draw_text(renderer, 320, 165, "TITLE DETAILS", 3, 0, 168, 255);
         draw_text(renderer, 320, 245, selected_item_title(), 3, 244, 247, 252);
-        draw_text(renderer, 320, 315, "ANIME INFORMATION", 2, 174, 187, 204);
-        draw_text(renderer, 320, 390, "SYNOPSIS", 2, 0, 153, 255);
-        draw_text(renderer, 320, 470, "ADD TO WATCHLIST", 2, 240, 245, 251);
+        draw_text(renderer, 320, 315, "LIVE ANILIST METADATA", 2, 174, 187, 204);
+        if ((selected_nav == 0 || selected_nav == 1) && anilist_mutex) {
+            char metadata[160] = "Metadata has not been loaded yet.";
+            SDL_LockMutex(anilist_mutex);
+            if (selected_item >= 0 && (size_t)selected_item < anilist_count) {
+                const AnilistMedia *media = &anilist_items[selected_item];
+                snprintf(metadata, sizeof(metadata),
+                         "ID: %d   EPISODES: %d   SCORE: %d/100",
+                         media->id, media->episodes, media->average_score);
+            }
+            SDL_UnlockMutex(anilist_mutex);
+            draw_text(renderer, 320, 365, metadata, 1, 190, 201, 216);
+        }
+        draw_text(renderer, 320, 430, "SYNOPSIS", 2, 0, 153, 255);
+        draw_text(renderer, 320, 475,
+                  "A synopsis is not included in the current lightweight AniList query.",
+                  1, 174, 187, 204);
+        draw_text(renderer, 320, 545, "SQUARE / CROSS  ADD OR REMOVE FROM WATCHLIST",
+                  1, 240, 245, 251);
         draw_text(renderer, 320, 875, "CIRCLE  BACK", 1, 166, 180, 198);
     }
 
