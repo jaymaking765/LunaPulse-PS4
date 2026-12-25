@@ -642,6 +642,12 @@ static void poster_card(SDL_Renderer *r, int x, int y, int w, int h,
         draw_outline(r, x, y, w, h, 48, 65, 88);
     }
     draw_text(r, x + 3, y + h + 7, display_title, 1, 222, 226, 235);
+    if (selected_nav < 3 && index >= 0 &&
+        index < WATCHLIST_ITEMS_PER_SECTION &&
+        watchlist[selected_nav][index]) {
+        panel(r, x + w - 72, y + 7, 65, 23, 0, 64, 92);
+        draw_text(r, x + w - 66, y + 11, "SAVED", 1, 225, 244, 255);
+    }
 }
 
 static void draw_ui(SDL_Renderer *renderer) {
@@ -825,6 +831,11 @@ static void draw_ui(SDL_Renderer *renderer) {
                     draw_cached_cover(renderer, i, x + 12, y + 12, 90, 156);
                     draw_text(renderer, x + 114, y + 20, name, 1, 240, 244, 251);
                     draw_text(renderer, x + 114, y + 56, "ANILIST TRENDING", 1, 0, 168, 255);
+                    if (i < WATCHLIST_ITEMS_PER_SECTION &&
+                        watchlist[selected_nav][i]) {
+                        draw_text(renderer, x + 114, y + 146, "SAVED TO WATCHLIST",
+                                  1, 0, 168, 255);
+                    }
                     if (anilist_items[i].episodes > 0) {
                         char meta[64];
                         snprintf(meta, sizeof(meta), "EPISODES: %d", anilist_items[i].episodes);
@@ -895,7 +906,9 @@ static void draw_ui(SDL_Renderer *renderer) {
         draw_text(renderer, 320, 475,
                   "A synopsis is not included in the current lightweight AniList query.",
                   1, 174, 187, 204);
-        draw_text(renderer, 320, 545, "CROSS  ADD OR REMOVE FROM WATCHLIST",
+        draw_text(renderer, 320, 545,
+                  selected_item_saved() ? "CROSS  REMOVE FROM WATCHLIST"
+                                        : "CROSS  ADD TO WATCHLIST",
                   1, 240, 245, 251);
         draw_text(renderer, 320, 875, "CIRCLE  BACK", 1, 166, 180, 198);
     }
