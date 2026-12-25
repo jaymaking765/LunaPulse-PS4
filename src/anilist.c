@@ -2,7 +2,9 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #include <orbis/Http.h>
 #include <orbis/Net.h>
@@ -10,7 +12,7 @@
 #include <orbis/Sysmodule.h>
 
 /* Follow the OpenOrbis samples/net_http initialization sequence. Network
-   setup is lazy: merely launching LunaPulse does not initialize networking. */
+   setup is owned by the AniList worker rather than the render thread. */
 #define ANILIST_URL "https://graphql.anilist.co"
 #define ANILIST_AGENT "LunaPulse-PS4/1.0"
 #define NET_POOL_BYTES (4 * 1024)
@@ -22,8 +24,33 @@ static int net_pool_id = -1;
 static int ssl_context_id = -1;
 static int http_context_id = -1;
 
-static const char graphql_payload[] =
-    "{\"query\":\"query { Page(page: 1, perPage: 12) { media(type: ANIME, sort: TRENDING_DESC) { id title { romaji english } coverImage { large } bannerImage episodes averageScore } } }\"}";
+static const char graphql_query[] =
+    "query($season: MediaSeason!, $year: Int!, $from: Int!, $to: Int!) { "
+    "trending: Page(page: 1, perPage: 12) { media(type: ANIME, sort: TRENDING_DESC) "
+    "{ id title { romaji english } coverImage { large } bannerImage episodes averageScore } } "
+    "seasonal: Page(page: 1, perPage: 12) { media(type: ANIME, season: $season, "
+    "seasonYear: $year, sort: POPULARITY_DESC) { id title { romaji english } "
+    "coverImage { large } bannerImage episodes averageScore } } "
+    "schedule: Page(page: 1, perPage: 24) { airingSchedules(airingAt_greater: $from, "
+    "airingAt_lesser: $to, sort: TIME) { airingAt episode media { id "
+    "title { romaji english } coverImage { large } bannerImage episodes averageScore } } } }";
+
+static int build_catalog_payload(char *payload, size_t capacity)
+{
+    static const char *seasons[] = {"WINTER", "SPRING", "SUMMER", "FALL"};
+    time_t now = time(NULL);
+    struct tm *utc = gmtime(&now);
+    int month = utc ? utc->tm_mon + 1 : 1;
+    int year = utc ? utc->tm_year + 1900 : 2026;
+    int season = month >= 10 ? 3 : (month >= 7 ? 2 : (month >= 4 ? 1 : 0));
+    long long from = (long long)now;
+    long long to = from + 7LL * 24LL * 60LL * 60LL;
+    int written = snprintf(payload, capacity,
+        "{\"query\":\"%s\",\"variables\":{\"season\":\"%s\","
+        "\"year\":%d,\"from\":%lld,\"to\":%lld}}",
+        graphql_query, seasons[season], year, from, to);
+    return written > 0 && (size_t)written < capacity ? 0 : -1;
+}
 
 static void close_request(int request_id, int connection_id, int template_id)
 {
@@ -82,17 +109,22 @@ int anilist_network_init(void)
     return initialize_http();
 }
 
-int anilist_fetch_trending(char *response, size_t response_capacity,
-                           size_t *response_size)
+int anilist_fetch_catalog(char *response, size_t response_capacity,
+                          size_t *response_size)
 {
     int result, template_id = -1, connection_id = -1, request_id = -1;
     int status_code = 0;
+    char graphql_payload[2048];
+    size_t payload_size;
     size_t used = 0;
     uint8_t chunk[RESPONSE_CHUNK_BYTES];
 
     if (response_size) *response_size = 0;
     if (!response || response_capacity < 2 || !response_size) return -20;
     response[0] = '\0';
+    if (build_catalog_payload(graphql_payload, sizeof(graphql_payload)) != 0)
+        return -21;
+    payload_size = strlen(graphql_payload);
 
     result = initialize_http();
     if (result < 0) return result;
@@ -111,7 +143,7 @@ int anilist_fetch_trending(char *response, size_t response_capacity,
 
     request_id = sceHttpCreateRequestWithURL(
         connection_id, ORBIS_METHOD_POST, ANILIST_URL,
-        (uint64_t)(sizeof(graphql_payload) - 1));
+        (uint64_t)payload_size);
     if (request_id < 0) {
         close_request(-1, connection_id, template_id);
         return -10;
@@ -130,8 +162,7 @@ int anilist_fetch_trending(char *response, size_t response_capacity,
         return -12;
     }
 
-    result = sceHttpSendRequest(request_id, graphql_payload,
-                                sizeof(graphql_payload) - 1);
+    result = sceHttpSendRequest(request_id, graphql_payload, payload_size);
     if (result < 0) {
         close_request(request_id, connection_id, template_id);
         return -13;

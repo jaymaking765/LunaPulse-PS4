@@ -55,7 +55,7 @@ $(OBJ_DIR):
 $(BUILD_DIR):
 	@mkdir -p "$@"
 
-$(MAIN_OBJECT): $(MAIN_SOURCE) src/anilist.h | $(OBJ_DIR) check-tools
+$(MAIN_OBJECT): $(MAIN_SOURCE) src/anilist.h src/anilist_json.h src/image_cache.h src/font_renderer.h | $(OBJ_DIR) check-tools
 	$(CC) $(CFLAGS) -c "$(MAIN_SOURCE)" -o "$@"
 
 $(OBJ_DIR)/anilist.o: src/anilist.c src/anilist.h | $(OBJ_DIR) check-tools
