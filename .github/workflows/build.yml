@@ -163,6 +163,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
+          target_commitish: ${{ github.sha }}
           name: LunaPulse Latest
           body: Automated PS4 package built from commit ${{ github.sha }}.
           files: build/LunaPulse.pkg
