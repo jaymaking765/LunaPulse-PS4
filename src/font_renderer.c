@@ -3,16 +3,19 @@
 #include "third_party/stb_truetype.h"
 
 #include <stdio.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define LP_FONT_ATLAS_W 1024
-#define LP_FONT_ATLAS_H 512
-#define LP_FONT_BASE_PX 48.0f
+#define LP_FONT_ATLAS_W 2048
+#define LP_FONT_ATLAS_H 1024
+#define LP_FONT_BASE_PX 96.0f
 #define LP_FONT_FIRST 32
 #define LP_FONT_LAST 126
 #define LP_FONT_COUNT (LP_FONT_LAST - LP_FONT_FIRST + 1)
 #define LP_FONT_FILE_MAX (4u * 1024u * 1024u)
+#define LP_TEXT_CACHE_CAPACITY 384
+#define LP_TEXT_CACHE_TEXT_MAX 256
 
 typedef struct {
     SDL_Rect source;
@@ -24,9 +27,22 @@ typedef struct {
 } LpGlyph;
 
 static SDL_Texture *font_atlas;
+static SDL_Surface *font_atlas_surface;
 static LpGlyph font_glyphs[LP_FONT_COUNT];
 static float font_ascent;
 static float font_line_height;
+static SDL_Renderer *font_renderer;
+static uint32_t text_cache_clock;
+
+typedef struct {
+    SDL_Texture *texture;
+    char text[LP_TEXT_CACHE_TEXT_MAX];
+    int pixel_size;
+    Uint8 red, green, blue;
+    uint32_t last_used;
+} LpTextTexture;
+
+static LpTextTexture text_cache[LP_TEXT_CACHE_CAPACITY];
 
 static int load_font_bytes(unsigned char **bytes_out, size_t *size_out)
 {
@@ -160,10 +176,73 @@ int lp_font_init(SDL_Renderer *renderer)
     }
 
     font_atlas = SDL_CreateTextureFromSurface(renderer, atlas);
-    SDL_FreeSurface(atlas);
+    font_atlas_surface = atlas;
     free(font_bytes);
     if (!font_atlas) return -1;
     SDL_SetTextureBlendMode(font_atlas, SDL_BLENDMODE_BLEND);
+    font_renderer = renderer;
+    return 0;
+}
+
+static int build_text_texture(SDL_Renderer *renderer, const char *text,
+                              int pixel_size, Uint8 red, Uint8 green, Uint8 blue,
+                              LpTextTexture *entry)
+{
+    SDL_Surface *surface;
+    int width = 0;
+    int height;
+    float factor = (float)pixel_size / LP_FONT_BASE_PX;
+    const unsigned char *cursor = (const unsigned char *)text;
+
+    while (*cursor) {
+        unsigned char ch = *cursor++;
+        if (ch < LP_FONT_FIRST || ch > LP_FONT_LAST) ch = '?';
+        width += (int)(font_glyphs[ch - LP_FONT_FIRST].advance * factor + 0.5f);
+    }
+    if (width < 1) width = 1;
+    height = (int)(font_line_height * factor + 0.5f);
+    if (height < 1) height = 1;
+
+    surface = SDL_CreateRGBSurfaceWithFormat(0, width, height, 32,
+                                              SDL_PIXELFORMAT_RGBA32);
+    if (!surface) return -1;
+    SDL_FillRect(surface, NULL, SDL_MapRGBA(surface->format, 255, 255, 255, 0));
+
+    {
+        int x = 0;
+        cursor = (const unsigned char *)text;
+        while (*cursor) {
+            unsigned char ch = *cursor++;
+            LpGlyph *glyph;
+            SDL_Rect destination;
+            if (ch < LP_FONT_FIRST || ch > LP_FONT_LAST) ch = '?';
+            glyph = &font_glyphs[ch - LP_FONT_FIRST];
+            if (glyph->width > 0 && glyph->height > 0) {
+                destination.x = x + (int)((float)glyph->x_offset * factor);
+                destination.y = (int)((font_ascent +
+                                       (float)glyph->y_offset) * factor);
+                destination.w = (int)((float)glyph->width * factor + 0.5f);
+                destination.h = (int)((float)glyph->height * factor + 0.5f);
+                if (SDL_BlitScaled(font_atlas_surface, &glyph->source,
+                                   surface, &destination) != 0) {
+                    SDL_FreeSurface(surface);
+                    return -1;
+                }
+            }
+            x += (int)(glyph->advance * factor + 0.5f);
+        }
+    }
+
+    entry->texture = SDL_CreateTextureFromSurface(renderer, surface);
+    SDL_FreeSurface(surface);
+    if (!entry->texture) return -1;
+    SDL_SetTextureBlendMode(entry->texture, SDL_BLENDMODE_BLEND);
+    SDL_SetTextureColorMod(entry->texture, red, green, blue);
+    snprintf(entry->text, sizeof(entry->text), "%s", text);
+    entry->pixel_size = pixel_size;
+    entry->red = red;
+    entry->green = green;
+    entry->blue = blue;
     return 0;
 }
 
@@ -171,11 +250,48 @@ int lp_font_draw(SDL_Renderer *renderer, int x, int y, const char *text,
                  int pixel_size, Uint8 red, Uint8 green, Uint8 blue)
 {
     float factor;
-    int origin_x;
+    size_t text_length;
     if (!font_atlas || !renderer || !text || pixel_size <= 0) return -1;
 
+    text_length = strlen(text);
+    if (renderer == font_renderer && text_length < LP_TEXT_CACHE_TEXT_MAX) {
+        LpTextTexture *entry = NULL;
+        LpTextTexture *oldest = &text_cache[0];
+        SDL_Rect destination;
+
+        for (size_t i = 0; i < LP_TEXT_CACHE_CAPACITY; ++i) {
+            if (text_cache[i].texture &&
+                text_cache[i].pixel_size == pixel_size &&
+                text_cache[i].red == red && text_cache[i].green == green &&
+                text_cache[i].blue == blue &&
+                strcmp(text_cache[i].text, text) == 0) {
+                entry = &text_cache[i];
+                break;
+            }
+            if (!text_cache[i].texture) oldest = &text_cache[i];
+            else if (oldest->texture &&
+                     (int32_t)(text_cache[i].last_used - oldest->last_used) < 0)
+                oldest = &text_cache[i];
+        }
+        if (!entry) {
+            entry = oldest;
+            if (entry->texture) {
+                SDL_DestroyTexture(entry->texture);
+                memset(entry, 0, sizeof(*entry));
+            }
+            if (build_text_texture(renderer, text, pixel_size, red, green,
+                                   blue, entry) != 0)
+                return -1;
+        }
+        entry->last_used = ++text_cache_clock;
+        destination = (SDL_Rect){x, y, 0, 0};
+        if (SDL_QueryTexture(entry->texture, NULL, NULL,
+                             &destination.w, &destination.h) != 0)
+            return -1;
+        return SDL_RenderCopy(renderer, entry->texture, NULL, &destination);
+    }
+
     factor = (float)pixel_size / LP_FONT_BASE_PX;
-    origin_x = x;
     SDL_SetTextureColorMod(font_atlas, red, green, blue);
 
     while (*text) {
@@ -194,17 +310,27 @@ int lp_font_draw(SDL_Renderer *renderer, int x, int y, const char *text,
         }
         x += (int)(glyph->advance * factor + 0.5f);
     }
-    (void)origin_x;
-    (void)font_line_height;
     return 0;
 }
 
 void lp_font_shutdown(void)
 {
+    for (size_t i = 0; i < LP_TEXT_CACHE_CAPACITY; ++i) {
+        if (text_cache[i].texture) {
+            SDL_DestroyTexture(text_cache[i].texture);
+            text_cache[i].texture = NULL;
+        }
+    }
     if (font_atlas) {
         SDL_DestroyTexture(font_atlas);
         font_atlas = NULL;
     }
+    if (font_atlas_surface) {
+        SDL_FreeSurface(font_atlas_surface);
+        font_atlas_surface = NULL;
+    }
+    font_renderer = NULL;
+    text_cache_clock = 0;
     memset(font_glyphs, 0, sizeof(font_glyphs));
     font_ascent = 0.0f;
     font_line_height = 0.0f;

@@ -2,6 +2,7 @@
 
 #include <ctype.h>
 #include <errno.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -157,41 +158,140 @@ static int number_value(const char *s, const JToken *t, size_t idx, int *out) {
     memcpy(buf,s+t[idx].start,n); buf[n]='\0';
     if (!strcmp(buf,"null")) return -1;
     errno=0; long v=strtol(buf,&end,10);
-    if(errno || *end || v<0 || v>1000000) return -1;
+    if(errno || *end || v<0 || v>INT_MAX) return -1;
     *out=(int)v; return 0;
+}
+static int timestamp_value(const char *s, const JToken *t, size_t idx, int *out) {
+    char buf[32], *end;
+    size_t n;
+    long value;
+    if (idx==(size_t)-1 || t[idx].type!=J_PRIMITIVE) return -1;
+    n=t[idx].end-t[idx].start;
+    if (!n || n>=sizeof(buf)) return -1;
+    memcpy(buf,s+t[idx].start,n);
+    buf[n]='\0';
+    errno=0;
+    value=strtol(buf,&end,10);
+    if (errno || *end || value<0 || value>INT_MAX) return -1;
+    *out=(int)value;
+    return 0;
 }
 static void get_text(const char *s,const JToken *t,size_t obj,const char *key,char *dst,size_t cap) {
     size_t v=object_get(s,t,obj,key); if(copy_string(s,t,v,dst,cap)) dst[0]='\0';
 }
+static void parse_media(const char *json, const JToken *tokens, size_t token,
+                        AnilistMedia *item) {
+    size_t title, cover, value;
+    memset(item, 0, sizeof(*item));
+    value=object_get(json,tokens,token,"id");
+    (void)number_value(json,tokens,value,&item->id);
+    title=object_get(json,tokens,token,"title");
+    get_text(json,tokens,title,"romaji",item->romaji,sizeof(item->romaji));
+    get_text(json,tokens,title,"english",item->english,sizeof(item->english));
+    cover=object_get(json,tokens,token,"coverImage");
+    get_text(json,tokens,cover,"large",item->cover_url,sizeof(item->cover_url));
+    cover=object_get(json,tokens,token,"bannerImage");
+    if (cover!=(size_t)-1 && tokens[cover].type==J_STRING)
+        (void)copy_string(json,tokens,cover,item->banner_url,sizeof(item->banner_url));
+    value=object_get(json,tokens,token,"episodes");
+    (void)number_value(json,tokens,value,&item->episodes);
+    value=object_get(json,tokens,token,"averageScore");
+    (void)number_value(json,tokens,value,&item->average_score);
+}
+
+static void parse_media_array(const char *json, const JToken *tokens,
+                              size_t array, AnilistMedia *items,
+                              size_t capacity, size_t *count) {
+    size_t i;
+    *count=0;
+    if (array==(size_t)-1 || tokens[array].type!=J_ARRAY) return;
+    for (i=array+1;i<tokens[array].next && *count<capacity;i=tokens[i].next) {
+        AnilistMedia item;
+        if (tokens[i].type!=J_OBJECT) continue;
+        parse_media(json,tokens,i,&item);
+        if(item.id>0 && (item.romaji[0] || item.english[0]))
+            items[(*count)++]=item;
+    }
+}
+
+int anilist_parse_catalog(const char *json, size_t length,
+                          AnilistMedia *trending, size_t trending_capacity,
+                          size_t *trending_count, AnilistMedia *seasonal,
+                          size_t seasonal_capacity, size_t *seasonal_count,
+                          AnilistSchedule *schedule, size_t schedule_capacity,
+                          size_t *schedule_count) {
+    JToken *tokens;
+    JParser parser;
+    size_t root, data, trending_page, seasonal_page, schedule_page;
+    size_t trending_array, seasonal_array, schedule_array, i;
+
+    if (trending_count) *trending_count=0;
+    if (seasonal_count) *seasonal_count=0;
+    if (schedule_count) *schedule_count=0;
+    if (!json || !trending || !trending_capacity || !trending_count ||
+        !seasonal || !seasonal_capacity || !seasonal_count ||
+        !schedule || !schedule_capacity || !schedule_count ||
+        length>1024*1024) return -1;
+    tokens=calloc(8192,sizeof(*tokens));
+    if (!tokens) return -2;
+    parser=(JParser){json,length,0,0,tokens,8192};
+    if (parse_value(&parser,0,&root)) { free(tokens); return -3; }
+    ws(&parser);
+    if (parser.pos!=length || tokens[root].type!=J_OBJECT) {
+        free(tokens);
+        return -3;
+    }
+    data=object_get(json,tokens,root,"data");
+    trending_page=object_get(json,tokens,data,"trending");
+    if (trending_page==(size_t)-1)
+        trending_page=object_get(json,tokens,data,"Page");
+    seasonal_page=object_get(json,tokens,data,"seasonal");
+    schedule_page=object_get(json,tokens,data,"schedule");
+    trending_array=object_get(json,tokens,trending_page,"media");
+    seasonal_array=object_get(json,tokens,seasonal_page,"media");
+    schedule_array=object_get(json,tokens,schedule_page,"airingSchedules");
+    if (trending_array==(size_t)-1 || tokens[trending_array].type!=J_ARRAY) {
+        free(tokens);
+        return -4;
+    }
+    parse_media_array(json,tokens,trending_array,trending,trending_capacity,
+                      trending_count);
+    parse_media_array(json,tokens,seasonal_array,seasonal,seasonal_capacity,
+                      seasonal_count);
+    if (schedule_array!=(size_t)-1 && tokens[schedule_array].type==J_ARRAY) {
+        for (i=schedule_array+1;
+             i<tokens[schedule_array].next && *schedule_count<schedule_capacity;
+             i=tokens[i].next) {
+            size_t value, media;
+            AnilistSchedule item;
+            if (tokens[i].type!=J_OBJECT) continue;
+            memset(&item,0,sizeof(item));
+            value=object_get(json,tokens,i,"airingAt");
+            if (timestamp_value(json,tokens,value,&item.airing_at)!=0) continue;
+            value=object_get(json,tokens,i,"episode");
+            (void)number_value(json,tokens,value,&item.episode);
+            media=object_get(json,tokens,i,"media");
+            if (media==(size_t)-1 || tokens[media].type!=J_OBJECT) continue;
+            parse_media(json,tokens,media,&item.media);
+            if (item.media.id>0 &&
+                (item.media.romaji[0] || item.media.english[0]))
+                schedule[(*schedule_count)++]=item;
+        }
+    }
+    free(tokens);
+    return 0;
+}
+
 int anilist_parse_trending(const char *json, size_t length, AnilistMedia *items,
                            size_t capacity, size_t *count) {
-    JToken *tokens; JParser p; size_t root,data,page,media,i,n=0;
-    if(count) *count=0;
-    if(!json || !items || !count || !capacity || length>1024*1024) return -1;
-    tokens=calloc(8192,sizeof(*tokens)); if(!tokens) return -2;
-    p=(JParser){json,length,0,0,tokens,8192};
-    if(parse_value(&p,0,&root)) { free(tokens); return -3; }
-    ws(&p); if(p.pos!=length || tokens[root].type!=J_OBJECT) { free(tokens); return -3; }
-    data=object_get(json,tokens,root,"data");
-    page=object_get(json,tokens,data,"Page");
-    media=object_get(json,tokens,page,"media");
-    if(media==(size_t)-1 || tokens[media].type!=J_ARRAY) { free(tokens); return -4; }
-    for(i=media+1;i<tokens[media].next && n<capacity;i=tokens[i].next) {
-        size_t title,cover,v;
-        AnilistMedia item; memset(&item,0,sizeof(item));
-        if(tokens[i].type!=J_OBJECT) continue;
-        v=object_get(json,tokens,i,"id"); (void)number_value(json,tokens,v,&item.id);
-        title=object_get(json,tokens,i,"title");
-        get_text(json,tokens,title,"romaji",item.romaji,sizeof(item.romaji));
-        get_text(json,tokens,title,"english",item.english,sizeof(item.english));
-        cover=object_get(json,tokens,i,"coverImage");
-        get_text(json,tokens,cover,"large",item.cover_url,sizeof(item.cover_url));
-        cover=object_get(json,tokens,i,"bannerImage");
-        if (cover!=(size_t)-1 && tokens[cover].type==J_STRING)
-            (void)copy_string(json,tokens,cover,item.banner_url,sizeof(item.banner_url));
-        v=object_get(json,tokens,i,"episodes"); (void)number_value(json,tokens,v,&item.episodes);
-        v=object_get(json,tokens,i,"averageScore"); (void)number_value(json,tokens,v,&item.average_score);
-        if(item.id>0 && (item.romaji[0] || item.english[0])) items[n++]=item;
+    AnilistMedia seasonal[1];
+    AnilistSchedule schedule[1];
+    size_t seasonal_count, schedule_count;
+    if (!items || !capacity || !count) {
+        if (count) *count=0;
+        return -1;
     }
-    *count=n; free(tokens); return 0;
+    return anilist_parse_catalog(json,length,items,capacity,count,
+                                 seasonal,1,&seasonal_count,
+                                 schedule,1,&schedule_count);
 }
