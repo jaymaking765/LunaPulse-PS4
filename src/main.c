@@ -899,6 +899,8 @@ static void move_nav(int direction) {
     content_focus = 0;
     detail_open = 0;
     selected_item = 0;
+    repeated_direction = 0;
+    direction_repeat_at = 0;
 }
 
 static void initialize_dualshock4(void) {
@@ -955,9 +957,9 @@ static void handle_dualshock4(void) {
                 previous_pad_buttons = 0;
                 previous_l2_pressed = previous_r2_pressed = 0;
                 repeated_direction = 0;
-                ++pad_reconnect_attempts;
-                SDL_Log("Controller reconnected after %u retry attempt(s)",
+                SDL_Log("Controller reconnected after %u failed retry attempt(s)",
                         pad_reconnect_attempts);
+                pad_reconnect_attempts = 0;
             } else {
                 ++pad_reconnect_attempts;
                 if ((pad_reconnect_attempts % 5u) == 0u)
