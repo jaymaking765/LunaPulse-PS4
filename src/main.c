@@ -854,6 +854,12 @@ static void draw_ui(SDL_Renderer *renderer) {
         draw_text(renderer, 320, 875, "CIRCLE  BACK", 1, 166, 180, 198);
     }
 
+    /* Keep the crash-log location visible without overlapping the footer. */
+    if (lp_log_path[0]) {
+        draw_text(renderer, 64, 978, "DIAGNOSTIC LOG:", 1, 116, 143, 172);
+        draw_text(renderer, 190, 978, lp_log_path, 1, 190, 210, 230);
+    }
+
     /* Controller legend at the bottom edge, as in the supplied concept. */
     fill(renderer, 0, 1000, SCREEN_W, 2, 42, 50, 68);
     draw_text(renderer, 64, 1014,
@@ -1184,7 +1190,6 @@ int main(int argc, char **argv) {
     {
         Uint32 last_heartbeat = SDL_GetTicks();
         unsigned int frame_count = 0;
-        int initial_refresh_started = 0;
         while (running) {
             ++frame_count;
             if (SDL_GetTicks() - last_heartbeat >= 10000) {
@@ -1201,10 +1206,8 @@ int main(int argc, char **argv) {
                 SDL_Log("LunaPulse: window surface update failed: %s", SDL_GetError());
                 running = 0;
             }
-            if (running && !initial_refresh_started) {
-                initial_refresh_started = 1;
-                request_anilist_refresh();
-            }
+            /* Network refresh is user-triggered (Triangle / R) only.
+               Keep launch and the first interactive session offline-safe. */
             SDL_Delay(33);
         }
     }
