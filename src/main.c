@@ -24,7 +24,8 @@ static int selected_nav = 0;
 static int content_focus = 0;
 static int selected_item = 0;
 static int detail_open = 0;
-static int watchlist[3][6] = {{0}};
+#define WATCHLIST_ITEMS_PER_SECTION 12
+static int watchlist[3][WATCHLIST_ITEMS_PER_SECTION] = {{0}};
 static int running = 1;
 
 #define ANILIST_RESULT_CAP 12
@@ -44,6 +45,9 @@ typedef struct {
 } CoverSlot;
 static CoverSlot cover_slots[ANILIST_RESULT_CAP + 1];
 static int pad_handle = -1;
+static int32_t pad_user_id = ORBIS_USER_SERVICE_USER_ID_INVALID;
+static Uint32 pad_retry_at = 0;
+static unsigned int pad_reconnect_attempts = 0;
 static uint32_t previous_pad_buttons = 0;
 static int repeated_direction = 0;
 static Uint32 direction_repeat_at = 0;
@@ -247,13 +251,14 @@ static const char *selected_item_title(void) {
 static int watchlist_count(void) {
     int count = 0;
     for (int section = 0; section < 3; ++section)
-        for (int item = 0; item < 6; ++item)
+        for (int item = 0; item < WATCHLIST_ITEMS_PER_SECTION; ++item)
             count += watchlist[section][item] != 0;
     return count;
 }
 
 static int selected_item_saved(void) {
-    return selected_nav < 3 && selected_item >= 0 && selected_item < 6 &&
+    return selected_nav < 3 && selected_item >= 0 &&
+           selected_item < WATCHLIST_ITEMS_PER_SECTION &&
            watchlist[selected_nav][selected_item] != 0;
 }
 
@@ -263,8 +268,14 @@ static int selected_item_saved(void) {
 typedef struct {
     char magic[8];
     uint32_t version;
-    uint8_t items[3][6];
+    uint8_t items[3][WATCHLIST_ITEMS_PER_SECTION];
 } WatchlistFile;
+
+typedef struct {
+    char magic[8];
+    uint32_t version;
+    uint8_t items[3][6];
+} WatchlistFileV1;
 
 static int watchlist_file_path(char *path, size_t capacity, int temporary) {
     char *directory = SDL_GetPrefPath("LunaPulse", "LunaPulse");
@@ -282,31 +293,45 @@ static int watchlist_file_path(char *path, size_t capacity, int temporary) {
 static void load_watchlist(void) {
     char path[1024];
     WatchlistFile file;
+    WatchlistFileV1 old_file;
+    char magic[8];
+    uint32_t version;
     FILE *input;
     if (!watchlist_file_path(path, sizeof(path), 0)) return;
     input = fopen(path, "rb");
     if (!input) return; /* First launch: an empty watchlist is expected. */
-    if (fread(&file, sizeof(file), 1, input) == 1 &&
-        memcmp(file.magic, "LUNAPLS1", 8) == 0 &&
-        file.version == 1) {
+    if (fread(magic, sizeof(magic), 1, input) != 1 ||
+        fread(&version, sizeof(version), 1, input) != 1 ||
+        memcmp(magic, "LUNAPLS1", 8) != 0) {
+        SDL_Log("LunaPulse: ignoring invalid watchlist header");
+    } else if (version == 1 &&
+               fread(old_file.items, sizeof(old_file.items), 1, input) == 1) {
+        /* Migrate the original six-item-per-section format without losing
+           existing saves. The additional six slots start empty. */
         for (int section = 0; section < 3; ++section)
             for (int item = 0; item < 6; ++item)
+                watchlist[section][item] = old_file.items[section][item] ? 1 : 0;
+        SDL_Log("LunaPulse: migrated legacy watchlist to 12 slots per section");
+    } else if (version == 2 &&
+               fread(file.items, sizeof(file.items), 1, input) == 1) {
+        for (int section = 0; section < 3; ++section)
+            for (int item = 0; item < WATCHLIST_ITEMS_PER_SECTION; ++item)
                 watchlist[section][item] = file.items[section][item] ? 1 : 0;
     } else {
-        SDL_Log("LunaPulse: ignoring invalid or unsupported watchlist file");
+        SDL_Log("LunaPulse: ignoring truncated or unsupported watchlist file");
     }
     fclose(input);
 }
 
 static void save_watchlist(void) {
     char path[1024], temporary[1024];
-    WatchlistFile file = {{0}, 1, {{0}}};
+    WatchlistFile file = {{0}, 2, {{0}}};
     FILE *output;
     if (!watchlist_file_path(path, sizeof(path), 0) ||
         !watchlist_file_path(temporary, sizeof(temporary), 1)) return;
     memcpy(file.magic, "LUNAPLS1", 8);
     for (int section = 0; section < 3; ++section)
-        for (int item = 0; item < 6; ++item)
+        for (int item = 0; item < WATCHLIST_ITEMS_PER_SECTION; ++item)
             file.items[section][item] = watchlist[section][item] ? 1 : 0;
     output = fopen(temporary, "wb");
     if (!output) {
@@ -327,7 +352,8 @@ static void save_watchlist(void) {
 }
 
 static void toggle_selected_watchlist(void) {
-    if (selected_nav < 3 && selected_item >= 0 && selected_item < 6) {
+    if (selected_nav < 3 && selected_item >= 0 &&
+        selected_item < WATCHLIST_ITEMS_PER_SECTION) {
         watchlist[selected_nav][selected_item] =
             !watchlist[selected_nav][selected_item];
         save_watchlist();
@@ -894,7 +920,9 @@ static void initialize_dualshock4(void) {
         return;
     }
 
-    pad_handle = scePadOpen(user_id, ORBIS_PAD_PORT_TYPE_STANDARD, 0, NULL);
+    pad_user_id = user_id;
+    pad_handle = scePadOpen(pad_user_id, ORBIS_PAD_PORT_TYPE_STANDARD, 0, NULL);
+    pad_retry_at = SDL_GetTicks() + 2000;
     if (pad_handle < 0) {
         SDL_Log("LunaPulse: no DualShock 4 found; using keyboard input");
         pad_handle = -1;
@@ -917,16 +945,45 @@ static void handle_dualshock4(void) {
        the button, stick, and analog-trigger fields together; avoid polling
        twice and combining snapshots from different moments. */
     memset(&state, 0, sizeof(state));
-    if (pad_handle < 0) return;
+    if (pad_handle < 0) {
+        Uint32 now = SDL_GetTicks();
+        if (pad_user_id >= 0 && (Sint32)(now - pad_retry_at) >= 0) {
+            pad_handle = scePadOpen(pad_user_id, ORBIS_PAD_PORT_TYPE_STANDARD, 0, NULL);
+            pad_retry_at = now + 2000;
+            if (pad_handle >= 0) {
+                pad_state_initialized = 0;
+                previous_pad_buttons = 0;
+                previous_l2_pressed = previous_r2_pressed = 0;
+                repeated_direction = 0;
+                ++pad_reconnect_attempts;
+                SDL_Log("Controller reconnected after %u retry attempt(s)",
+                        pad_reconnect_attempts);
+            } else {
+                ++pad_reconnect_attempts;
+                if ((pad_reconnect_attempts % 5u) == 0u)
+                    SDL_Log("Controller reconnect still unavailable after %u attempts",
+                            pad_reconnect_attempts);
+            }
+        }
+        return;
+    }
     {
         int read_result = scePadRead(pad_handle, &state, 1);
         if (read_result != 0) {
             static Uint32 last_read_error_log = 0;
             Uint32 now = SDL_GetTicks();
             if (now - last_read_error_log >= 5000) {
-                SDL_Log("Controller read failed: result=%d", read_result);
+                SDL_Log("Controller read failed: result=%d; scheduling reconnect", read_result);
                 last_read_error_log = now;
             }
+            scePadClose(pad_handle);
+            pad_handle = -1;
+            pad_retry_at = now + 2000;
+            pad_state_initialized = 0;
+            previous_pad_buttons = 0;
+            previous_l2_pressed = previous_r2_pressed = 0;
+            repeated_direction = 0;
+            direction_repeat_at = 0;
             return;
         }
     }
@@ -1172,8 +1229,8 @@ int main(int argc, char **argv) {
     }
 
     SDL_Log("Startup stage: software renderer created");
-    /* Keep startup lightweight. The image decoder initializes lazily on the
-       render thread; networking starts in an owned worker after first present.
+    /* Keep startup lightweight and offline-safe. The image decoder initializes
+       lazily on the render thread; AniList networking is user-triggered only.
        A missing font must not terminate the app. */
     if (lp_font_init(renderer) != 0)
         SDL_Log("LunaPulse: Inter font unavailable; text rendering disabled");
