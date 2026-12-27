@@ -6,6 +6,8 @@
 #include <string.h>
 #include <time.h>
 
+extern void lp_boot_log(const char *step);
+
 #include <orbis/Http.h>
 #include <orbis/Net.h>
 #include <orbis/Ssl.h>
@@ -168,12 +170,15 @@ int anilist_fetch_catalog(char *response, size_t response_capacity,
         return -13;
     }
 
+    lp_boot_log("HTTP ARTWORK: get status begin");
     result = sceHttpGetStatusCode(request_id, &status_code);
+    lp_boot_log(result >= 0 ? "HTTP ARTWORK: get status returned" : "HTTP ARTWORK: get status failed");
     if (result < 0 || status_code != 200) {
         close_request(request_id, connection_id, template_id);
         return status_code > 0 ? -1000 - status_code : -14;
     }
 
+    lp_boot_log("HTTP ARTWORK: response read begin");
     for (;;) {
         int received = sceHttpReadData(request_id, chunk, sizeof(chunk));
         if (received < 0) {
@@ -237,7 +242,9 @@ int anilist_fetch_cover(const char *url, uint8_t *image,
                                         ORBIS_HTTP_VERSION_1_1, 1);
     if (template_id < 0) return -31;
 
+    lp_boot_log("HTTP ARTWORK: create connection begin");
     connection_id = sceHttpCreateConnectionWithURL(template_id, url, 1);
+    lp_boot_log(connection_id >= 0 ? "HTTP ARTWORK: create connection ok" : "HTTP ARTWORK: create connection failed");
     if (connection_id < 0) {
         close_request(-1, -1, template_id);
         return -32;
@@ -257,7 +264,9 @@ int anilist_fetch_cover(const char *url, uint8_t *image,
         return -34;
     }
 
+    lp_boot_log("HTTP ARTWORK: send request begin");
     result = sceHttpSendRequest(request_id, NULL, 0);
+    lp_boot_log(result >= 0 ? "HTTP ARTWORK: send request returned" : "HTTP ARTWORK: send request failed");
     if (result < 0) {
         close_request(request_id, connection_id, template_id);
         return -35;
@@ -286,6 +295,7 @@ int anilist_fetch_cover(const char *url, uint8_t *image,
         used += (size_t)received;
     }
 
+    lp_boot_log("HTTP ARTWORK: response read complete");
     close_request(request_id, connection_id, template_id);
     if (used < 4) {
         image[0] = 0;
