@@ -444,7 +444,7 @@ int lp_font_draw(SDL_Renderer *renderer, int x, int y, const char *text,
                                       &destination, output_width,
                                       output_height);
         }
-        x += (int)(glyph->advance * factor + 0.5f);
+        x += lp_pixel_round(glyph->advance * factor);
     }
     }
     return 0;
