@@ -1840,6 +1840,9 @@ static void draw_fps_overlay(SDL_Renderer *renderer) {
     }
 }
 
+/* Defined with the episode navigation helpers below; used by Title Details. */
+static int detail_media_episode_count(const AnilistMedia *media);
+
 static void draw_ui(SDL_Renderer *renderer) {
     int home_catalog_ready = 0;
     int home_season_ready = 0;
