@@ -63,10 +63,35 @@ static void test_bounds_and_missing_fields(void)
     assert(anilist_parse_trending(valid, 1024 * 1024 + 1, out, 1, &count) < 0);
 }
 
+static void test_catalog_sections(void)
+{
+    const char *json =
+        "{\"data\":{\"trending\":{\"media\":["
+        "{\"id\":1200001,\"title\":{\"romaji\":\"Trend\"}}]},"
+        "\"seasonal\":{\"media\":["
+        "{\"id\":1200002,\"title\":{\"english\":\"Season\"}}]},"
+        "\"schedule\":{\"airingSchedules\":["
+        "{\"airingAt\":1798150000,\"episode\":3,\"media\":{"
+        "\"id\":1200003,\"title\":{\"romaji\":\"Weekly\"}}}]}}}";
+    AnilistMedia trending[2], seasonal[2];
+    AnilistSchedule schedule[2];
+    size_t trending_count, seasonal_count, schedule_count;
+
+    assert(anilist_parse_catalog(json, strlen(json), trending, 2,
+                                 &trending_count, seasonal, 2,
+                                 &seasonal_count, schedule, 2,
+                                 &schedule_count) == 0);
+    assert(trending_count == 1 && trending[0].id == 1200001);
+    assert(seasonal_count == 1 && seasonal[0].id == 1200002);
+    assert(schedule_count == 1 && schedule[0].airing_at == 1798150000);
+    assert(schedule[0].episode == 3 && schedule[0].media.id == 1200003);
+}
+
 int main(void)
 {
     test_valid_response();
     test_invalid_json();
     test_bounds_and_missing_fields();
+    test_catalog_sections();
     return 0;
 }
