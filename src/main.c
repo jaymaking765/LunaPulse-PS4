@@ -51,8 +51,16 @@ static int player_paused = 1;
 static int player_position = 0;
 static int active_profile = 0;
 static int autoplay_enabled = 1;
+static int autoplay_threshold = 90;
 static int skip_intro_enabled = 1;
 static int hdr_enabled = 0;
+static int layout_mode = 0;
+static int stream_link_enabled = 0;
+static int player_overlay_enabled = 1;
+static int chapter_markers_enabled = 1;
+static int subtitles_enabled = 1;
+static int audio_language_index = 0;
+static int subtitle_language_index = 0;
 static int notifications_enabled = 1;
 static int anilist_enabled = 1;
 static int manifest_editing = 0;
@@ -233,8 +241,21 @@ static void load_config(void) {
     active_profile = json_integer(json, "active_profile", 0);
     if (active_profile < 0 || active_profile >= 3) active_profile = 0;
     autoplay_enabled = !!json_integer(json, "autoplay", 1);
+    autoplay_threshold = json_integer(json, "autoplay_threshold", 90);
+    if (autoplay_threshold < 85) autoplay_threshold = 85;
+    if (autoplay_threshold > 99) autoplay_threshold = 99;
     skip_intro_enabled = !!json_integer(json, "skip_intro", 1);
     hdr_enabled = !!json_integer(json, "hdr", 0);
+    layout_mode = json_integer(json, "layout_mode", 0);
+    if (layout_mode < 0 || layout_mode > 2) layout_mode = 0;
+    stream_link_enabled = !!json_integer(json, "stream_link", 0);
+    player_overlay_enabled = !!json_integer(json, "player_overlay", 1);
+    chapter_markers_enabled = !!json_integer(json, "chapter_markers", 1);
+    subtitles_enabled = !!json_integer(json, "subtitles_enabled", 1);
+    audio_language_index = json_integer(json, "audio_language", 0);
+    if (audio_language_index < 0 || audio_language_index > 3) audio_language_index = 0;
+    subtitle_language_index = json_integer(json, "subtitle_language", 0);
+    if (subtitle_language_index < 0 || subtitle_language_index > 3) subtitle_language_index = 0;
     notifications_enabled = !!json_integer(json, "notifications", 1);
     anilist_enabled = !!json_integer(json, "anilist", 1);
     accent_color_index = json_integer(json, "accent_color", 0);
@@ -271,13 +292,20 @@ static void save_config(void) {
     }
     written = fprintf(output,
         "{\n  \"active_profile\": %d,\n  \"autoplay\": %d,\n"
-        "  \"skip_intro\": %d,\n  \"hdr\": %d,\n"
+        "  \"autoplay_threshold\": %d,\n  \"skip_intro\": %d,\n"
+        "  \"hdr\": %d,\n  \"layout_mode\": %d,\n"
+        "  \"stream_link\": %d,\n  \"player_overlay\": %d,\n"
+        "  \"chapter_markers\": %d,\n  \"subtitles_enabled\": %d,\n"
+        "  \"audio_language\": %d,\n  \"subtitle_language\": %d,\n"
         "  \"notifications\": %d,\n  \"anilist\": %d,\n"
         "  \"accent_color\": %d,\n  \"background_theme\": %d,\n"
         "  \"show_fps\": %d,\n"
         "  \"vote_0\": %d,\n  \"vote_1\": %d,\n  \"vote_2\": %d,\n"
         "  \"manifest_url\": \"",
-        active_profile, autoplay_enabled, skip_intro_enabled, hdr_enabled,
+        active_profile, autoplay_enabled, autoplay_threshold,
+        skip_intro_enabled, hdr_enabled, layout_mode,
+        stream_link_enabled, player_overlay_enabled, chapter_markers_enabled,
+        subtitles_enabled, audio_language_index, subtitle_language_index,
         notifications_enabled, anilist_enabled,
         accent_color_index, background_theme_index, show_fps_counter,
         community_votes[0], community_votes[1], community_votes[2]);
