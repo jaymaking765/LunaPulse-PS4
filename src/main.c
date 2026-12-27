@@ -393,7 +393,7 @@ static void lp_log_init(void) {
                                "%sboot.log", directory);
             SDL_free(directory);
             if (written <= 0 || (size_t)written >= sizeof(lp_log_path)) {
-                lp_log_path[0] = '\\0';
+                lp_log_path[0] = '\0';
             } else {
                 lp_log_file = fopen(lp_log_path, "wb");
             }
@@ -1667,7 +1667,7 @@ static void draw_ui(SDL_Renderer *renderer) {
                         home_focus_zone == 4 && selected_item == i,
                         home_season_ready ? "Season title" : "Loading");
         }
-    }    } else if (selected_nav == 1) {
+    } else if (selected_nav == 1) {
         draw_text_px(renderer, 64, 126, "Browse", 38, 244, 247, 252);
         if (search_open) {
             draw_rounded_rect(renderer, 64, 178, 900, 48, 20, 24, 33, 18);
@@ -2579,7 +2579,7 @@ static void handle_events(void) {
                 if (event.key.keysym.sym == SDLK_ESCAPE) close_search();
                 else if (event.key.keysym.sym == SDLK_BACKSPACE) {
                     size_t used = strlen(search_query);
-                    if (used) search_query[used - 1] = '\\0';
+                    if (used) search_query[used - 1] = '\0';
                 } else if (event.key.keysym.sym == SDLK_RETURN) close_search();
                 continue;
             }
