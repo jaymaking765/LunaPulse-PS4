@@ -98,6 +98,7 @@ static int pad_state_initialized = 0;
 
 static FILE *lp_log_file = NULL;
 static char lp_log_path[1024];
+static SDL_mutex *boot_log_mutex = NULL;
 
 #define LP_PANEL_CACHE_CAPACITY 64
 typedef struct {
@@ -114,6 +115,9 @@ static void clear_cover_cache(void);
 static void request_anilist_refresh(void);
 static void lp_boot_log(const char *step);
 static void lp_boot_log_close(void);
+static int render_copy_clipped(SDL_Renderer *renderer, SDL_Texture *texture,
+                               const SDL_Rect *source,
+                               const SDL_Rect *destination);
 
 enum {
     LP_SCENE_MAIN = 0,
@@ -322,9 +326,15 @@ static void lp_log_output(void *userdata, int category,
 }
 
 static void lp_boot_log(const char *step) {
+    int locked = 0;
     if (!lp_log_file || !step) return;
+    if (boot_log_mutex) {
+        if (SDL_LockMutex(boot_log_mutex) != 0) return;
+        locked = 1;
+    }
     fprintf(lp_log_file, "BOOT: %s\n", step);
     fflush(lp_log_file);
+    if (locked) SDL_UnlockMutex(boot_log_mutex);
 }
 
 static void lp_boot_log_close(void) {
@@ -407,8 +417,72 @@ static void lp_log_shutdown(void) {
 static void fill(SDL_Renderer *renderer, int x, int y, int w, int h,
                  Uint8 red, Uint8 green, Uint8 blue) {
     SDL_Rect rect = { x, y, w, h };
+    if (!renderer || w <= 0 || h <= 0 || x >= SCREEN_W || y >= SCREEN_H)
+        return;
+    if (rect.x < 0) { rect.w += rect.x; rect.x = 0; }
+    if (rect.y < 0) { rect.h += rect.y; rect.y = 0; }
+    if (rect.x + rect.w > SCREEN_W) rect.w = SCREEN_W - rect.x;
+    if (rect.y + rect.h > SCREEN_H) rect.h = SCREEN_H - rect.y;
+    if (rect.w <= 0 || rect.h <= 0) return;
     SDL_SetRenderDrawColor(renderer, red, green, blue, 255);
     SDL_RenderFillRect(renderer, &rect);
+}
+
+static int render_copy_clipped(SDL_Renderer *renderer, SDL_Texture *texture,
+                               const SDL_Rect *source,
+                               const SDL_Rect *destination) {
+    SDL_Rect original, clipped, source_rect;
+    int texture_w, texture_h, output_w = SCREEN_W, output_h = SCREEN_H;
+    if (!renderer || !texture || !destination ||
+        destination->w <= 0 || destination->h <= 0) return -1;
+    if (SDL_QueryTexture(texture, NULL, NULL, &texture_w, &texture_h) != 0 ||
+        texture_w <= 0 || texture_h <= 0) return -1;
+    if (SDL_GetRendererOutputSize(renderer, &output_w, &output_h) != 0 ||
+        output_w <= 0 || output_h <= 0) {
+        output_w = SCREEN_W;
+        output_h = SCREEN_H;
+    }
+
+    original = *destination;
+    clipped = original;
+    if (clipped.x < 0) {
+        clipped.w += clipped.x;
+        clipped.x = 0;
+    }
+    if (clipped.y < 0) {
+        clipped.h += clipped.y;
+        clipped.y = 0;
+    }
+    if (clipped.x >= output_w || clipped.y >= output_h) return 0;
+    if (clipped.x + clipped.w > output_w)
+        clipped.w = output_w - clipped.x;
+    if (clipped.y + clipped.h > output_h)
+        clipped.h = output_h - clipped.y;
+    if (clipped.w <= 0 || clipped.h <= 0) return 0;
+
+    if (source) source_rect = *source;
+    else source_rect = (SDL_Rect){0, 0, texture_w, texture_h};
+    if (source_rect.x < 0 || source_rect.y < 0 ||
+        source_rect.w <= 0 || source_rect.h <= 0 ||
+        source_rect.x + source_rect.w > texture_w ||
+        source_rect.y + source_rect.h > texture_h) return -1;
+
+    {
+        int left = clipped.x - original.x;
+        int top = clipped.y - original.y;
+        int right = original.x + original.w - (clipped.x + clipped.w);
+        int bottom = original.y + original.h - (clipped.y + clipped.h);
+        int src_left = (int)((double)left * source_rect.w / original.w);
+        int src_top = (int)((double)top * source_rect.h / original.h);
+        int src_right = (int)((double)right * source_rect.w / original.w);
+        int src_bottom = (int)((double)bottom * source_rect.h / original.h);
+        source_rect.x += src_left;
+        source_rect.y += src_top;
+        source_rect.w -= src_left + src_right;
+        source_rect.h -= src_top + src_bottom;
+    }
+    if (source_rect.w <= 0 || source_rect.h <= 0) return 0;
+    return SDL_RenderCopy(renderer, texture, &source_rect, &clipped);
 }
 
 static int text_pixel_size(int scale) {
@@ -427,10 +501,19 @@ static void draw_text(SDL_Renderer *renderer, int x, int y,
 static void draw_outline(SDL_Renderer *renderer, int x, int y, int w, int h,
                          Uint8 red, Uint8 green, Uint8 blue) {
     SDL_Rect rect = { x, y, w, h };
+    if (!renderer || w <= 0 || h <= 0 || x >= SCREEN_W || y >= SCREEN_H)
+        return;
+    if (rect.x < 0) { rect.w += rect.x; rect.x = 0; }
+    if (rect.y < 0) { rect.h += rect.y; rect.y = 0; }
+    if (rect.x + rect.w > SCREEN_W) rect.w = SCREEN_W - rect.x;
+    if (rect.y + rect.h > SCREEN_H) rect.h = SCREEN_H - rect.y;
+    if (rect.w <= 0 || rect.h <= 0) return;
     SDL_SetRenderDrawColor(renderer, red, green, blue, 255);
     SDL_RenderDrawRect(renderer, &rect);
-    rect.x++; rect.y++; rect.w -= 2; rect.h -= 2;
-    SDL_RenderDrawRect(renderer, &rect);
+    if (rect.w > 2 && rect.h > 2) {
+        rect.x++; rect.y++; rect.w -= 2; rect.h -= 2;
+        SDL_RenderDrawRect(renderer, &rect);
+    }
 }
 
 static void draw_search_icon(SDL_Renderer *renderer, int cx, int cy) {
@@ -657,31 +740,60 @@ static void toggle_selected_watchlist(void) {
 }
 
 static int anilist_worker(void *unused) {
-    char response[ANILIST_RESPONSE_CAP];
+    typedef struct {
+        char response[ANILIST_RESPONSE_CAP];
+        AnilistMedia trending[ANILIST_RESULT_CAP];
+        AnilistMedia seasonal[ANILIST_RESULT_CAP];
+        AnilistSchedule schedule[ANILIST_SCHEDULE_CAP];
+    } WorkerData;
+    WorkerData *data;
     size_t response_size = 0, parsed_count = 0, season_count = 0;
     size_t schedule_count = 0;
-    AnilistMedia parsed[ANILIST_RESULT_CAP];
-    AnilistMedia parsed_season[ANILIST_RESULT_CAP];
-    AnilistSchedule parsed_schedule[ANILIST_SCHEDULE_CAP];
     int result;
     (void)unused;
-    memset(parsed, 0, sizeof(parsed));
-    memset(parsed_season, 0, sizeof(parsed_season));
-    memset(parsed_schedule, 0, sizeof(parsed_schedule));
+    lp_boot_log("WORKER: entry");
+    data = (WorkerData *)calloc(1, sizeof(*data));
+    if (!data) {
+        lp_boot_log("WORKER: failed to allocate bounded catalog buffers");
+        if (SDL_LockMutex(anilist_mutex) == 0) {
+            anilist_error = -201;
+            anilist_loading = 0;
+            ++anilist_revision;
+            SDL_UnlockMutex(anilist_mutex);
+        }
+        SDL_Log("AniList worker: unable to allocate bounded catalog buffers");
+        return 0;
+    }
     /* This worker owns only bounded network/JSON buffers and cover bytes.
        Texture decoding and all renderer calls stay on the main thread. */
     SDL_Log("AniList worker: started");
-    result = anilist_fetch_catalog(response, sizeof(response), &response_size);
-    if (result == 0)
-        result = anilist_parse_catalog(
-            response, response_size, parsed, ANILIST_RESULT_CAP, &parsed_count,
-            parsed_season, ANILIST_RESULT_CAP, &season_count,
-            parsed_schedule, ANILIST_SCHEDULE_CAP, &schedule_count);
-    SDL_LockMutex(anilist_mutex);
+    lp_boot_log("WORKER: initializing checked HTTPS modules");
+    result = anilist_network_init();
     if (result == 0) {
-        memcpy(anilist_items, parsed, sizeof(parsed));
-        memcpy(seasonal_items, parsed_season, sizeof(parsed_season));
-        memcpy(airing_items, parsed_schedule, sizeof(parsed_schedule));
+        lp_boot_log("WORKER: fetching catalog JSON");
+        result = anilist_fetch_catalog(data->response, sizeof(data->response),
+                                       &response_size);
+    } else {
+        lp_boot_log("WORKER: HTTPS initialization failed");
+    }
+    if (result == 0)
+    {
+        lp_boot_log("WORKER: parsing catalog JSON");
+        result = anilist_parse_catalog(
+            data->response, response_size,
+            data->trending, ANILIST_RESULT_CAP, &parsed_count,
+            data->seasonal, ANILIST_RESULT_CAP, &season_count,
+            data->schedule, ANILIST_SCHEDULE_CAP, &schedule_count);
+    }
+    if (SDL_LockMutex(anilist_mutex) != 0) {
+        lp_boot_log("WORKER: failed to lock catalog mutex after parse");
+        free(data);
+        return 0;
+    }
+    if (result == 0) {
+        memcpy(anilist_items, data->trending, sizeof(data->trending));
+        memcpy(seasonal_items, data->seasonal, sizeof(data->seasonal));
+        memcpy(airing_items, data->schedule, sizeof(data->schedule));
         anilist_count = parsed_count;
         seasonal_count = season_count;
         airing_count = schedule_count;
@@ -692,21 +804,25 @@ static int anilist_worker(void *unused) {
     SDL_Log("AniList catalog request/parse finished: result=%d trending=%u seasonal=%u schedule=%u",
             result, (unsigned int)parsed_count, (unsigned int)season_count,
             (unsigned int)schedule_count);
+    lp_boot_log("WORKER: catalog state published");
 
     /* Fetch artwork in the worker; decode it lazily on the render thread. */
     if (result == 0) {
         for (size_t i = 0; i < parsed_count && i < ANILIST_RESULT_CAP; ++i) {
             uint8_t *buffer;
             size_t image_size = 0;
-            if (!parsed[i].cover_url[0]) continue;
+            if (!data->trending[i].cover_url[0]) continue;
             buffer = (uint8_t *)malloc(LP_COVER_MAX_BYTES);
             if (!buffer) continue;
-            if (anilist_fetch_cover(parsed[i].cover_url, buffer,
+            if (anilist_fetch_cover(data->trending[i].cover_url, buffer,
                                     LP_COVER_MAX_BYTES, &image_size) == 0 &&
                 image_size > 0) {
                 uint8_t *smaller = (uint8_t *)realloc(buffer, image_size);
                 if (smaller) buffer = smaller;
-                SDL_LockMutex(anilist_mutex);
+                if (SDL_LockMutex(anilist_mutex) != 0) {
+                    free(buffer);
+                    continue;
+                }
                 cover_slots[i].bytes = buffer;
                 cover_slots[i].length = image_size;
                 ++anilist_revision;
@@ -718,15 +834,18 @@ static int anilist_worker(void *unused) {
         for (size_t i = 0; i < season_count && i < ANILIST_RESULT_CAP; ++i) {
             uint8_t *buffer;
             size_t image_size = 0;
-            if (!parsed_season[i].cover_url[0]) continue;
+            if (!data->seasonal[i].cover_url[0]) continue;
             buffer = (uint8_t *)malloc(LP_COVER_MAX_BYTES);
             if (!buffer) continue;
-            if (anilist_fetch_cover(parsed_season[i].cover_url, buffer,
+            if (anilist_fetch_cover(data->seasonal[i].cover_url, buffer,
                                     LP_COVER_MAX_BYTES, &image_size) == 0 &&
                 image_size > 0) {
                 uint8_t *smaller = (uint8_t *)realloc(buffer, image_size);
                 if (smaller) buffer = smaller;
-                SDL_LockMutex(anilist_mutex);
+                if (SDL_LockMutex(anilist_mutex) != 0) {
+                    free(buffer);
+                    continue;
+                }
                 cover_slots[ANILIST_RESULT_CAP + i].bytes = buffer;
                 cover_slots[ANILIST_RESULT_CAP + i].length = image_size;
                 ++anilist_revision;
@@ -736,8 +855,8 @@ static int anilist_worker(void *unused) {
             }
         }
         if (parsed_count > 0) {
-            const char *hero_url = parsed[0].banner_url[0]
-                ? parsed[0].banner_url : parsed[0].cover_url;
+            const char *hero_url = data->trending[0].banner_url[0]
+                ? data->trending[0].banner_url : data->trending[0].cover_url;
             uint8_t *banner = hero_url[0]
                 ? (uint8_t *)malloc(LP_COVER_MAX_BYTES) : NULL;
             size_t banner_size = 0;
@@ -747,18 +866,28 @@ static int anilist_worker(void *unused) {
                 banner_size > 0) {
                 uint8_t *smaller = (uint8_t *)realloc(banner, banner_size);
                 if (smaller) banner = smaller;
-                SDL_LockMutex(anilist_mutex);
-                cover_slots[ANILIST_HERO_SLOT].bytes = banner;
-                cover_slots[ANILIST_HERO_SLOT].length = banner_size;
-                SDL_UnlockMutex(anilist_mutex);
+                if (SDL_LockMutex(anilist_mutex) == 0) {
+                    cover_slots[ANILIST_HERO_SLOT].bytes = banner;
+                    cover_slots[ANILIST_HERO_SLOT].length = banner_size;
+                    ++anilist_revision;
+                    SDL_UnlockMutex(anilist_mutex);
+                } else {
+                    free(banner);
+                }
             } else {
                 free(banner);
             }
         }
     }
-    SDL_LockMutex(anilist_mutex);
+    if (SDL_LockMutex(anilist_mutex) != 0) {
+        lp_boot_log("WORKER: failed to lock catalog mutex at completion");
+        free(data);
+        return 0;
+    }
     anilist_loading = 0;
     SDL_UnlockMutex(anilist_mutex);
+    free(data);
+    lp_boot_log("WORKER: finished");
     SDL_Log("AniList worker: finished");
     return 0;
 }
@@ -805,8 +934,8 @@ static void draw_cached_cover(SDL_Renderer *renderer, size_t index,
                 source.h = (int)((float)texture_w / dest_aspect);
                 source.y = (texture_h - source.h) / 2;
             }
-            SDL_RenderCopy(renderer, cover_slots[index].texture,
-                           &source, &destination);
+            (void)render_copy_clipped(renderer, cover_slots[index].texture,
+                                      &source, &destination);
         }
     }
 }
@@ -973,7 +1102,7 @@ static void panel(SDL_Renderer *r, int x, int y, int w, int h,
         entry->blue = blue;
     }
     entry->last_used = ++panel_cache_clock;
-    SDL_RenderCopy(r, entry->texture, NULL, &destination);
+    (void)render_copy_clipped(r, entry->texture, NULL, &destination);
 }
 
 
@@ -2445,6 +2574,10 @@ int main(int argc, char **argv) {
     lp_boot_log("SDL video initialized");
 
     lp_log_init();
+    lp_boot_log("creating boot-log mutex");
+    boot_log_mutex = SDL_CreateMutex();
+    if (!boot_log_mutex)
+        lp_boot_log("boot-log mutex unavailable; stdio remains line-flushed");
     SDL_Log("Startup stage: SDL video initialized");
 
     /* Match the OpenOrbis SDL2 sample: use a window surface rather than
@@ -2522,6 +2655,7 @@ int main(int argc, char **argv) {
     {
         Uint32 last_heartbeat = SDL_GetTicks();
         unsigned int frame_count = 0;
+        unsigned int startup_frame = 0;
         Uint64 next_frame = SDL_GetPerformanceCounter();
         Uint64 frame_ticks = SDL_GetPerformanceFrequency() / 60;
         uint64_t last_ui_signature = UINT64_MAX;
@@ -2529,6 +2663,13 @@ int main(int argc, char **argv) {
             uint64_t current_ui_signature;
             Uint64 now;
             ++frame_count;
+            ++startup_frame;
+            if (startup_frame <= 3) {
+                char checkpoint[48];
+                snprintf(checkpoint, sizeof(checkpoint),
+                         "FRAME %u: input", startup_frame);
+                lp_boot_log(checkpoint);
+            }
             if (SDL_GetTicks() - last_heartbeat >= 10000) {
                 SDL_Log("Heartbeat: frames=%u nav=%d selected=%d focus=%d",
                         frame_count, selected_nav, selected_item, content_focus);
@@ -2538,15 +2679,34 @@ int main(int argc, char **argv) {
             handle_events();
             handle_dualshock4();
             current_ui_signature = ui_signature();
-            if (current_ui_signature != last_ui_signature) {
+            if (startup_frame <= 3) {
+                char checkpoint[48];
+                snprintf(checkpoint, sizeof(checkpoint),
+                         "FRAME %u: render", startup_frame);
+                lp_boot_log(checkpoint);
+            }
+            if (current_ui_signature != last_ui_signature ||
+                startup_frame <= 3) {
                 draw_ui(renderer);
-                /* OpenOrbis SDL2 sample presents surface-renderer output this way. */
+                SDL_RenderPresent(renderer);
+                /* The software renderer draws to the window surface. Present
+                   its completed frame before updating the native window. */
                 if (SDL_UpdateWindowSurface(window) != 0) {
                     lp_boot_log("FAIL: SDL_UpdateWindowSurface");
                     SDL_Log("LunaPulse: window surface update failed: %s", SDL_GetError());
                     running = 0;
+                } else if (startup_frame <= 3) {
+                    char checkpoint[48];
+                    snprintf(checkpoint, sizeof(checkpoint),
+                             "FRAME %u: present", startup_frame);
+                    lp_boot_log(checkpoint);
                 }
                 last_ui_signature = current_ui_signature;
+            } else if (startup_frame <= 3) {
+                char checkpoint[64];
+                snprintf(checkpoint, sizeof(checkpoint),
+                         "FRAME %u: present (unchanged)", startup_frame);
+                lp_boot_log(checkpoint);
             }
             next_frame += frame_ticks;
             now = SDL_GetPerformanceCounter();
@@ -2575,6 +2735,10 @@ int main(int argc, char **argv) {
     if (anilist_mutex) {
         SDL_DestroyMutex(anilist_mutex);
         anilist_mutex = NULL;
+    }
+    if (boot_log_mutex) {
+        SDL_DestroyMutex(boot_log_mutex);
+        boot_log_mutex = NULL;
     }
 
     clear_cover_cache();
