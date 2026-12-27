@@ -25,7 +25,7 @@ extern void lp_boot_log(const char *step);
 
 #define LP_IMAGE_MAX_BYTES (8u * 1024u * 1024u)
 #define LP_IMAGE_MAX_DIMENSION 2048
-#define LP_IMAGE_MAX_PIXELS (3u * 512u * 1024u)
+#define LP_IMAGE_MAX_PIXELS (3u * 1024u * 1024u)
 
 #define LP_IMAGE_CACHE_DIR "/data/LunaPulse/cache"
 
