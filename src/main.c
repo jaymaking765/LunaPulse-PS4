@@ -29,6 +29,7 @@ static const char *nav_labels[NAV_COUNT] = {
 static int selected_nav = 0;
 static int content_focus = 0;
 static int home_focus_zone = 0;
+static int home_scroll_y = 0;
 static int search_open = 0;
 static char search_query[96];
 static int selected_item = 0;
@@ -1722,7 +1723,7 @@ static void draw_ui(SDL_Renderer *renderer) {
         AnilistMedia focused_media;
         size_t focused_slot = ANILIST_HERO_SLOT;
         int has_focused_media = copy_selected_media(&focused_media, &focused_slot);
-        fill(renderer, 0, 104, SCREEN_W, 160, background_r, background_g, background_b);
+        fill(renderer, 0, 104, SCREEN_W, 220, background_r, background_g, background_b);
         if (has_focused_media) {
             const char *live = focused_media.english[0] ?
                                focused_media.english : focused_media.romaji;
@@ -1749,7 +1750,7 @@ static void draw_ui(SDL_Renderer *renderer) {
             draw_cached_cover(renderer,
                 has_focused_media && focused_slot < ANILIST_HERO_SLOT ?
                 focused_slot : ANILIST_HERO_SLOT,
-                672, 104, 1248, 160);
+                672, 104, 1248, 220);
             SDL_UnlockMutex(anilist_mutex);
         }
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
@@ -1757,7 +1758,15 @@ static void draw_ui(SDL_Renderer *renderer) {
             float t = (float)x / 1120.0f;
             Uint8 alpha = (Uint8)(255.0f * (1.0f - t) * (1.0f - t));
             SDL_SetRenderDrawColor(renderer, background_r, background_g, background_b, alpha);
-            SDL_Rect strip = {x, 104, 20, 160}; SDL_RenderFillRect(renderer, &strip);
+            SDL_Rect strip = {x, 104, 20, 220}; SDL_RenderFillRect(renderer, &strip);
+        }
+        /* A second, bottom-up fade blends the banner into the page instead of
+           leaving a hard horizontal edge beneath the artwork. */
+        for (int y = 104; y < 324; y += 22) {
+            float t = (float)(y - 104 + 22) / 220.0f;
+            Uint8 alpha = (Uint8)(150.0f * t * t);
+            SDL_SetRenderDrawColor(renderer, background_r, background_g, background_b, alpha);
+            SDL_Rect strip = {0, y, SCREEN_W, 22}; SDL_RenderFillRect(renderer, &strip);
         }
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
         draw_pill(renderer, 72, 112, 154, 28, accent_r, accent_g, accent_b);
@@ -1765,44 +1774,44 @@ static void draw_ui(SDL_Renderer *renderer) {
         draw_text_px(renderer, 72, 154, hero_title, 32, 248, 249, 252);
         draw_text_px(renderer, 74, 194, hero_meta, 15, accent_r, accent_g, accent_b);
         if (hero_description[0])
-            draw_wrapped_text_px(renderer, 74, 216, hero_description, 13, 68, 1,
+            draw_wrapped_text_px(renderer, 74, 212, hero_description, 13, 68, 3,
                                  213, 219, 230);
         else
             draw_text_px(renderer, 74, 218,
                          "Discover your next favorite anime and follow every new episode.",
                          15, 213, 219, 230);
-        draw_pill(renderer, 72, 238, 154, 34, accent_r, accent_g, accent_b);
-        draw_text_px(renderer, 99, 248, "PLAY NOW", 14, 7, 15, 23);
-        if (home_focus_zone == 1 && selected_item == 0) draw_rounded_outline(renderer, 68, 234, 162, 42, accent_r, accent_g, accent_b, 24, 3);
-        draw_pill(renderer, 240, 238, 150, 34, 20, 24, 33);
-        draw_text_px(renderer, 267, 248, "MORE INFO", 14, 242, 245, 250);
-        if (home_focus_zone == 1 && selected_item == 1) draw_rounded_outline(renderer, 236, 234, 158, 42, accent_r, accent_g, accent_b, 24, 3);
+        draw_pill(renderer, 72, 278, 154, 34, accent_r, accent_g, accent_b);
+        draw_text_px(renderer, 99, 288, "PLAY NOW", 14, 7, 15, 23);
+        if (home_focus_zone == 1 && selected_item == 0) draw_rounded_outline(renderer, 68, 274, 162, 42, accent_r, accent_g, accent_b, 24, 3);
+        draw_pill(renderer, 240, 278, 150, 34, 20, 24, 33);
+        draw_text_px(renderer, 267, 288, "MORE INFO", 14, 242, 245, 250);
+        if (home_focus_zone == 1 && selected_item == 1) draw_rounded_outline(renderer, 236, 274, 158, 42, accent_r, accent_g, accent_b, 24, 3);
 
-        draw_rounded_rect(renderer, 64, 284, 560, 54, 20, 24, 33, 16);
-        draw_rounded_rect(renderer, 680, 284, 560, 54, 20, 24, 33, 16);
-        draw_rounded_rect(renderer, 1296, 284, 560, 54, 20, 24, 33, 16);
-        draw_text_px(renderer, 88, 292, "MY WATCHLIST", 13, accent_r, accent_g, accent_b);
-        { char saved[48]; snprintf(saved, sizeof(saved), "%d saved titles", watchlist_count()); draw_text_px(renderer, 88, 311, saved, 16, 241, 244, 249); }
-        draw_text_px(renderer, 704, 292, "AIRING THIS WEEK", 13, accent_r, accent_g, accent_b);
-        draw_text_px(renderer, 704, 311, home_schedule_ready ? "Weekly schedule ready" : "Explore upcoming episodes", 15, 241, 244, 249);
-        draw_text_px(renderer, 1320, 292, "THIS SEASON", 13, accent_r, accent_g, accent_b);
-        draw_text_px(renderer, 1320, 311, home_season_ready ? "Season catalog ready" : "Season catalog loading", 15, 241, 244, 249);
-        if (home_focus_zone == 2) draw_rounded_outline(renderer, 60 + selected_item * 616, 280, 568, 62, accent_r, accent_g, accent_b, 18, 3);
+        draw_rounded_rect(renderer, 64, 334, 560, 54, 20, 24, 33, 16);
+        draw_rounded_rect(renderer, 680, 334, 560, 54, 20, 24, 33, 16);
+        draw_rounded_rect(renderer, 1296, 334, 560, 54, 20, 24, 33, 16);
+        draw_text_px(renderer, 88, 342, "MY WATCHLIST", 13, accent_r, accent_g, accent_b);
+        { char saved[48]; snprintf(saved, sizeof(saved), "%d saved titles", watchlist_count()); draw_text_px(renderer, 88, 361, saved, 16, 241, 244, 249); }
+        draw_text_px(renderer, 704, 342, "AIRING THIS WEEK", 13, accent_r, accent_g, accent_b);
+        draw_text_px(renderer, 704, 361, home_schedule_ready ? "Weekly schedule ready" : "Explore upcoming episodes", 15, 241, 244, 249);
+        draw_text_px(renderer, 1320, 342, "THIS SEASON", 13, accent_r, accent_g, accent_b);
+        draw_text_px(renderer, 1320, 361, home_season_ready ? "Season catalog ready" : "Season catalog loading", 15, 241, 244, 249);
+        if (home_focus_zone == 2) draw_rounded_outline(renderer, 60 + selected_item * 616, 330, 568, 62, accent_r, accent_g, accent_b, 18, 3);
 
-        draw_text_px(renderer, 64, 350, "Trending Now", 21, 244, 247, 252);
-        draw_text_px(renderer, 250, 356, "LIVE FROM ANILIST", 12, 125, 141, 161);
+        draw_text_px(renderer, 64, 400, "Trending Now", 21, 244, 247, 252);
+        draw_text_px(renderer, 250, 406, "LIVE FROM ANILIST", 12, 125, 141, 161);
         for (int i = 0; i < 6; ++i) {
             int x = 64 + i * 304;
-            poster_card(renderer, x, 380, 185, 265, i, (size_t)i,
+            poster_card(renderer, x, 430, 185, 265, i, (size_t)i,
                         home_focus_zone == 3 && selected_item == i,
                         home_catalog_ready ? "Anime title" : "Loading");
         }
-        draw_text_px(renderer, 64, 680, "This Season", 21, 244, 247, 252);
-        draw_text_px(renderer, 250, 686, "SEASONAL ANILIST PICKS", 12, 125, 141, 161);
+        draw_text_px(renderer, 64, 710 - home_scroll_y, "This Season", 21, 244, 247, 252);
+        draw_text_px(renderer, 250, 716 - home_scroll_y, "SEASONAL ANILIST PICKS", 12, 125, 141, 161);
         for (int i = 0; i < 6; ++i) {
             size_t slot = ANILIST_RESULT_CAP + (size_t)i;
             int x = 64 + i * 304;
-            poster_card(renderer, x, 710, 185, 265, i, slot,
+            poster_card(renderer, x, 740 - home_scroll_y, 185, 265, i, slot,
                         home_focus_zone == 4 && selected_item == i,
                         home_season_ready ? "Season title" : "Loading");
         }
@@ -2094,7 +2103,7 @@ static uint64_t ui_signature(void) {
     signature = (signature ^ (uint64_t)(value)) * 1099511628211ULL; \
 } while (0)
     LP_HASH_VALUE(selected_nav);
-    LP_HASH_VALUE(home_focus_zone); LP_HASH_VALUE(header_action_focus); LP_HASH_VALUE(search_open);
+    LP_HASH_VALUE(home_focus_zone); LP_HASH_VALUE(home_scroll_y); LP_HASH_VALUE(header_action_focus); LP_HASH_VALUE(search_open);
     LP_HASH_VALUE(accent_color_index); LP_HASH_VALUE(background_theme_index); LP_HASH_VALUE(show_fps_counter);
     if (show_fps_counter) LP_HASH_VALUE(debug_fps);
     for (i = 0; search_query[i]; ++i) LP_HASH_VALUE(search_query[i]);
@@ -3063,6 +3072,11 @@ int main(int argc, char **argv) {
             }
             handle_events();
             handle_dualshock4();
+            {
+                int target_scroll = (selected_nav == 0 && home_focus_zone == 4) ? 20 : 0;
+                if (home_scroll_y < target_scroll) home_scroll_y += 4;
+                else if (home_scroll_y > target_scroll) home_scroll_y -= 4;
+            }
             ++fps_window_frames;
             if (show_fps_counter && SDL_GetTicks() - fps_window_start >= 1000) {
                 Uint32 elapsed = SDL_GetTicks() - fps_window_start;
