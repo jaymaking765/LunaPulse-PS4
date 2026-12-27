@@ -2043,6 +2043,7 @@ static void draw_ui(SDL_Renderer *renderer) {
         {
             int episode_count = has_detail_media && detail_media.episodes > 0 ?
                                 detail_media.episodes : 12;
+            if (episode_count > 500) episode_count = 500;
             int page_count = (episode_count + 15) / 16;
             int first_episode = detail_episode_page * 16;
             char page_label[48];
@@ -2305,6 +2306,8 @@ static void activate_main_selection(void) {
         player_paused = 1;
         player_position = 0;
     } else {
+        detail_episode_index = 0;
+        detail_episode_page = 0;
         detail_open = 1;
     }
 }
