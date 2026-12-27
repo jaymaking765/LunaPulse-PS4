@@ -1753,7 +1753,7 @@ static void draw_ui(SDL_Renderer *renderer) {
         draw_text_px(renderer, 72, 154, hero_title, 32, 248, 249, 252);
         draw_text_px(renderer, 74, 194, hero_meta, 15, accent_r, accent_g, accent_b);
         if (hero_description[0])
-            draw_wrapped_text_px(renderer, 74, 216, hero_description, 13, 68, 2,
+            draw_wrapped_text_px(renderer, 74, 216, hero_description, 13, 68, 1,
                                  213, 219, 230);
         else
             draw_text_px(renderer, 74, 218,
