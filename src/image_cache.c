@@ -96,7 +96,7 @@ int lp_image_cache_read_disk(int media_id, uint8_t **bytes, size_t *length)
     /* Only cache JPEG and PNG payloads accepted by the network decoder. */
     if (!((buffer[0] == 0xff && buffer[1] == 0xd8 && buffer[2] == 0xff) ||
           (buffer[0] == 0x89 && buffer[1] == 'P' &&
-           buffer[2] == 'N' && buffer[3] == 'G')) {
+           buffer[2] == 'N' && buffer[3] == 'G'))) {
         free(buffer);
         return 0;
     }
