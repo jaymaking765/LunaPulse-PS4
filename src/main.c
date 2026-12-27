@@ -2430,7 +2430,7 @@ static void handle_dualshock4(void) {
         }
     }
     if (pressed & ORBIS_PAD_BUTTON_TOUCH_PAD)
-        request_anilist_refresh();
+        open_search();
 
     if (pressed & ORBIS_PAD_BUTTON_CROSS) {
         activate_main_selection();
