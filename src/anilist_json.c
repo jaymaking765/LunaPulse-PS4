@@ -4,6 +4,7 @@
 #include <errno.h>
 #include <limits.h>
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 
 typedef enum { J_OBJECT, J_ARRAY, J_STRING, J_PRIMITIVE } JType;
@@ -179,24 +180,154 @@ static int timestamp_value(const char *s, const JToken *t, size_t idx, int *out)
 static void get_text(const char *s,const JToken *t,size_t obj,const char *key,char *dst,size_t cap) {
     size_t v=object_get(s,t,obj,key); if(copy_string(s,t,v,dst,cap)) dst[0]='\0';
 }
+/* Copy a description while removing markup that may still appear in API
+   responses. The GraphQL query requests asHtml:false, but this keeps the UI
+   safe if AniList returns legacy <br>/<i> tags or other simple markup. */
+static void copy_plain_description(const char *json, const JToken *tokens,
+                                   size_t idx, char *dst, size_t cap)
+{
+    size_t a, b, out = 0;
+    int in_tag = 0;
+    if (!cap) return;
+    dst[0] = '\0';
+    if (idx == (size_t)-1 || tokens[idx].type != J_STRING) return;
+
+    a = tokens[idx].start;
+    b = tokens[idx].end;
+    while (a < b && out + 1 < cap) {
+        unsigned char ch = (unsigned char)json[a++];
+
+        if (ch == '<') {
+            in_tag = 1;
+            continue;
+        }
+        if (in_tag) {
+            if (ch == '>') {
+                in_tag = 0;
+                if (out && dst[out - 1] != ' ' && out + 1 < cap)
+                    dst[out++] = ' ';
+            }
+            continue;
+        }
+
+        if (ch == '&') {
+            if (b - a >= 4 && !memcmp(json + a, "amp;", 4)) {
+                ch = '&'; a += 4;
+            } else if (b - a >= 3 && !memcmp(json + a, "lt;", 3)) {
+                ch = '<'; a += 3;
+            } else if (b - a >= 3 && !memcmp(json + a, "gt;", 3)) {
+                ch = '>'; a += 3;
+            } else if (b - a >= 5 && !memcmp(json + a, "quot;", 5)) {
+                ch = '"'; a += 5;
+            } else if (b - a >= 5 && !memcmp(json + a, "apos;", 5)) {
+                ch = '\''; a += 5;
+            }
+        }
+
+        if (ch == '\\' && a < b) {
+            ch = (unsigned char)json[a++];
+            if (ch == 'n' || ch == 'r' || ch == 't') ch = ' ';
+            else if (ch == 'b' || ch == 'f') ch = ' ';
+            else if (ch == 'u' && a + 4 <= b) {
+                unsigned value = 0;
+                int k;
+                for (k = 0; k < 4; ++k) {
+                    unsigned char h = (unsigned char)json[a++];
+                    value = (value << 4) + (h >= '0' && h <= '9' ? h - '0' :
+                        h >= 'a' && h <= 'f' ? h - 'a' + 10 : h - 'A' + 10);
+                }
+                ch = value < 128 ? (unsigned char)value : ' ';
+            }
+        }
+
+        if (ch == '\n' || ch == '\r' || ch == '\t') ch = ' ';
+        if (ch == ' ' && (!out || dst[out - 1] == ' ')) continue;
+        dst[out++] = (char)ch;
+    }
+    while (out && dst[out - 1] == ' ') --out;
+    dst[out] = '\0';
+}
+
+static void parse_genres(const char *json, const JToken *tokens,
+                         size_t array, char *dst, size_t cap)
+{
+    size_t i, used = 0;
+    if (!cap) return;
+    dst[0] = '\0';
+    if (array == (size_t)-1 || tokens[array].type != J_ARRAY) return;
+
+    for (i = array + 1; i < tokens[array].next; i = tokens[i].next) {
+        size_t n;
+        if (tokens[i].type != J_STRING) continue;
+        n = tokens[i].end - tokens[i].start;
+        if (used && used + 2 < cap) {
+            dst[used++] = ',';
+            dst[used++] = ' ';
+        }
+        if (n > cap - used - 1) n = cap - used - 1;
+        if (!n) break;
+        memcpy(dst + used, json + tokens[i].start, n);
+        used += n;
+        dst[used] = '\0';
+        if (used + 2 >= cap) break;
+    }
+}
+
 static void parse_media(const char *json, const JToken *tokens, size_t token,
                         AnilistMedia *item) {
-    size_t title, cover, value;
+    size_t title, cover, value, next_airing, genres;
     memset(item, 0, sizeof(*item));
-    value=object_get(json,tokens,token,"id");
-    (void)number_value(json,tokens,value,&item->id);
-    title=object_get(json,tokens,token,"title");
-    get_text(json,tokens,title,"romaji",item->romaji,sizeof(item->romaji));
-    get_text(json,tokens,title,"english",item->english,sizeof(item->english));
-    cover=object_get(json,tokens,token,"coverImage");
-    get_text(json,tokens,cover,"large",item->cover_url,sizeof(item->cover_url));
-    cover=object_get(json,tokens,token,"bannerImage");
-    if (cover!=(size_t)-1 && tokens[cover].type==J_STRING)
-        (void)copy_string(json,tokens,cover,item->banner_url,sizeof(item->banner_url));
-    value=object_get(json,tokens,token,"episodes");
-    (void)number_value(json,tokens,value,&item->episodes);
-    value=object_get(json,tokens,token,"averageScore");
-    (void)number_value(json,tokens,value,&item->average_score);
+
+    value = object_get(json, tokens, token, "id");
+    (void)number_value(json, tokens, value, &item->id);
+
+    title = object_get(json, tokens, token, "title");
+    get_text(json, tokens, title, "romaji", item->romaji, sizeof(item->romaji));
+    get_text(json, tokens, title, "english", item->english, sizeof(item->english));
+
+    cover = object_get(json, tokens, token, "coverImage");
+    get_text(json, tokens, cover, "large", item->cover_url,
+             sizeof(item->cover_url));
+    get_text(json, tokens, cover, "extraLarge", item->extra_large_cover_url,
+             sizeof(item->extra_large_cover_url));
+    if (!item->cover_url[0] && item->extra_large_cover_url[0])
+        (void)snprintf(item->cover_url, sizeof(item->cover_url), "%s",
+                       item->extra_large_cover_url);
+
+    cover = object_get(json, tokens, token, "bannerImage");
+    if (cover != (size_t)-1 && tokens[cover].type == J_STRING)
+        (void)copy_string(json, tokens, cover, item->banner_url,
+                          sizeof(item->banner_url));
+
+    value = object_get(json, tokens, token, "episodes");
+    (void)number_value(json, tokens, value, &item->episodes);
+
+    next_airing = object_get(json, tokens, token, "nextAiringEpisode");
+    value = object_get(json, tokens, next_airing, "episode");
+    (void)number_value(json, tokens, value, &item->next_airing_episode);
+
+    /* An ongoing anime's episodes field can be null. Estimate the currently
+       available count from the next scheduled episode, with a safe fallback. */
+    if (item->episodes <= 0) {
+        if (item->next_airing_episode > 1)
+            item->episodes = item->next_airing_episode - 1;
+        else
+            item->episodes = 12;
+    }
+
+    value = object_get(json, tokens, token, "averageScore");
+    (void)number_value(json, tokens, value, &item->average_score);
+
+    value = object_get(json, tokens, token, "description");
+    copy_plain_description(json, tokens, value, item->description,
+                           sizeof(item->description));
+
+    genres = object_get(json, tokens, token, "genres");
+    parse_genres(json, tokens, genres, item->genres, sizeof(item->genres));
+
+    get_text(json, tokens, token, "format", item->format, sizeof(item->format));
+    value = object_get(json, tokens, token, "seasonYear");
+    (void)number_value(json, tokens, value, &item->season_year);
 }
 
 static void parse_media_array(const char *json, const JToken *tokens,
