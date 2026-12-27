@@ -26,16 +26,26 @@ static int net_pool_id = -1;
 static int ssl_context_id = -1;
 static int http_context_id = -1;
 
+/* Keep the query compact enough for build_catalog_payload's fixed buffer.
+   All three catalog groups return the same complete media metadata so Home,
+   Browse, and Title Details can use one consistent parser/data model.
+   AniList's "large" cover is the sharp poster source; "extraLarge" remains
+   available as a fallback. bannerImage is returned at its original CDN size. */
 static const char graphql_query[] =
     "query($season: MediaSeason!, $year: Int!, $from: Int!, $to: Int!) { "
-    "trending: Page(page: 1, perPage: 12) { media(type: ANIME, sort: TRENDING_DESC) "
-    "{ id title { romaji english } coverImage { large } bannerImage episodes averageScore } } "
+    "trending: Page(page: 1, perPage: 12) { media(type: ANIME, sort: TRENDING_DESC) { "
+    "id title { romaji english } coverImage { large extraLarge } bannerImage "
+    "episodes nextAiringEpisode { episode } averageScore description(asHtml: false) "
+    "genres format seasonYear } } "
     "seasonal: Page(page: 1, perPage: 12) { media(type: ANIME, season: $season, "
     "seasonYear: $year, sort: POPULARITY_DESC) { id title { romaji english } "
-    "coverImage { large } bannerImage episodes averageScore } } "
+    "coverImage { large extraLarge } bannerImage episodes nextAiringEpisode { episode } "
+    "averageScore description(asHtml: false) genres format seasonYear } } "
     "schedule: Page(page: 1, perPage: 24) { airingSchedules(airingAt_greater: $from, "
     "airingAt_lesser: $to, sort: TIME) { airingAt episode media { id "
-    "title { romaji english } coverImage { large } bannerImage episodes averageScore } } } }";
+    "title { romaji english } coverImage { large extraLarge } bannerImage episodes "
+    "nextAiringEpisode { episode } averageScore description(asHtml: false) "
+    "genres format seasonYear } } } }";
 
 static int build_catalog_payload(char *payload, size_t capacity)
 {
@@ -203,9 +213,10 @@ int anilist_fetch_catalog(char *response, size_t response_capacity,
 }
 
 
-/* AniList cover artwork is served from this CDN host. Keep URL validation
-   narrow: metadata from the API must not turn the image worker into an
-   arbitrary-URL fetcher. */
+/* AniList cover and banner artwork are served from this CDN host. Keep URL
+   validation narrow: metadata from the API must not turn the image worker into
+   an arbitrary-URL fetcher. Both image paths remain original-size byte streams;
+   decoding/scaling belongs to the image-cache/rendering layer. */
 static int valid_cover_url(const char *url)
 {
     static const char prefix[] =
@@ -230,7 +241,8 @@ int anilist_fetch_cover(const char *url, uint8_t *image,
     uint8_t chunk[RESPONSE_CHUNK_BYTES];
 
     if (image_size) *image_size = 0;
-    if (!image || image_capacity < 16 || image_capacity > 8u * 1024u * 1024u ||
+    if (!image || image_capacity < 16 ||
+        image_capacity > ANILIST_COVER_MAX_BYTES ||
         !image_size || !valid_cover_url(url))
         return -30;
     image[0] = 0;
@@ -305,7 +317,7 @@ int anilist_fetch_cover(const char *url, uint8_t *image,
         return -39;
     }
 
-    /* Reject non-JPEG/non-PNG bodies before passing bytes to SDL_image. */
+    /* Reject non-JPEG/non-PNG bodies before passing bytes to stb_image. */
     if (!((image[0] == 0xff && image[1] == 0xd8 &&
            image[2] == 0xff) ||
           (image[0] == 0x89 && image[1] == 'P' &&
