@@ -1510,19 +1510,21 @@ static void poster_card(SDL_Renderer *r, int x, int y, int w, int h,
         draw_rounded_outline(r, x, y, w, h, 45, 56, 74, 14, 1);
     }
     {
-        char clipped_title[24];
-        size_t title_len = strlen(display_title);
-        if (title_len > 18) {
-            memcpy(clipped_title, display_title, 15);
-            memcpy(clipped_title + 15, "...", 4);
+        char clipped_title[32]; size_t title_len = strlen(display_title);
+        size_t max_chars = (size_t)(w > 0 ? w / 10 : 12);
+        if (max_chars > sizeof(clipped_title) - 1) max_chars = sizeof(clipped_title) - 1;
+        if (title_len > max_chars) {
+            size_t keep = max_chars > 3 ? max_chars - 3 : max_chars;
+            memcpy(clipped_title, display_title, keep);
+            if (max_chars > 3) memcpy(clipped_title + keep, "...", 4);
+            else clipped_title[keep] = '\0';
         } else snprintf(clipped_title, sizeof(clipped_title), "%s", display_title);
-        draw_text_px(r, x, y + h + 12, clipped_title, 18, 226, 231, 240);
+        draw_text_px(r, x, y + h + 10, clipped_title, 17, 226, 231, 240);
     }
     if (score > 0) {
-        char score_text[24];
-        snprintf(score_text, sizeof(score_text), "* %d", score);
-        draw_pill(r, x + w - 72, y + h + 8, 70, 28, 20, 24, 33);
-        draw_text_px(r, x + w - 64, y + h + 12, score_text, 15, accent_r, accent_g, accent_b);
+        char score_text[24]; snprintf(score_text, sizeof(score_text), "* %d", score);
+        draw_pill(r, x + w - 64, y + 8, 60, 26, 20, 24, 33);
+        draw_text_px(r, x + w - 58, y + 13, score_text, 13, 255, 255, 255);
     }
     if (selected_nav < 3 && index >= 0 &&
         index < WATCHLIST_ITEMS_PER_SECTION &&
@@ -1600,16 +1602,15 @@ static void draw_ui(SDL_Renderer *renderer) {
     if (selected_nav == 0) {
         char hero_title[ANILIST_TITLE_CAP] = "Discover Anime";
         char hero_meta[96] = "LIVE TRENDING | ANILIST";
-        fill(renderer, 0, 104, SCREEN_W, 270, background_r, background_g, background_b);
+        fill(renderer, 0, 104, SCREEN_W, 160, background_r, background_g, background_b);
         if (anilist_mutex) {
             SDL_LockMutex(anilist_mutex);
-            draw_cached_cover(renderer, ANILIST_HERO_SLOT, 672, 104, 1248, 270);
+            draw_cached_cover(renderer, ANILIST_HERO_SLOT, 672, 104, 1248, 160);
             if (anilist_count > 0) {
                 const AnilistMedia *hero = &anilist_items[0];
                 const char *live = hero->english[0] ? hero->english : hero->romaji;
                 snprintf(hero_title, sizeof(hero_title), "%.127s", live);
-                snprintf(hero_meta, sizeof(hero_meta), "TRENDING NOW | %d EPISODES",
-                         hero->episodes);
+                snprintf(hero_meta, sizeof(hero_meta), "TRENDING NOW | %d EPISODES", hero->episodes);
             }
             SDL_UnlockMutex(anilist_mutex);
         }
@@ -1618,61 +1619,46 @@ static void draw_ui(SDL_Renderer *renderer) {
             float t = (float)x / 1120.0f;
             Uint8 alpha = (Uint8)(255.0f * (1.0f - t) * (1.0f - t));
             SDL_SetRenderDrawColor(renderer, background_r, background_g, background_b, alpha);
-            SDL_Rect strip = {x, 104, 20, 270};
-            SDL_RenderFillRect(renderer, &strip);
+            SDL_Rect strip = {x, 104, 20, 160}; SDL_RenderFillRect(renderer, &strip);
         }
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
-        draw_pill(renderer, 72, 132, 154, 30, accent_r, accent_g, accent_b);
-        draw_text_px(renderer, 88, 139,
-                     home_catalog_ready ? "LIVE PICKS" : "LUNAPULSE PICKS",
-                     14, 7, 15, 23);
-        draw_text_px(renderer, 72, 184, hero_title, 38, 248, 249, 252);
-        draw_text_px(renderer, 74, 232, hero_meta, 16, accent_r, accent_g, accent_b);
-        draw_text_px(renderer, 74, 264,
-                     "Discover your next favorite anime and follow every new episode.",
-                     17, 213, 219, 230);
-        draw_pill(renderer, 72, 308, 178, 46, accent_r, accent_g, accent_b);
-        draw_text_px(renderer, 104, 322, "PLAY NOW", 16, 7, 15, 23);
-        if (home_focus_zone == 1 && selected_item == 0)
-            draw_rounded_outline(renderer, 68, 304, 186, 54, accent_r, accent_g, accent_b, 24, 3);
-        draw_pill(renderer, 264, 308, 166, 46, 20, 24, 33);
-        draw_text_px(renderer, 296, 322, "MORE INFO", 16, 242, 245, 250);
-        if (home_focus_zone == 1 && selected_item == 1)
-            draw_rounded_outline(renderer, 260, 304, 174, 54, accent_r, accent_g, accent_b, 24, 3);
+        draw_pill(renderer, 72, 112, 154, 28, accent_r, accent_g, accent_b);
+        draw_text_px(renderer, 88, 119, home_catalog_ready ? "LIVE PICKS" : "LUNAPULSE PICKS", 13, 7, 15, 23);
+        draw_text_px(renderer, 72, 154, hero_title, 32, 248, 249, 252);
+        draw_text_px(renderer, 74, 194, hero_meta, 15, accent_r, accent_g, accent_b);
+        draw_text_px(renderer, 74, 218, "Discover your next favorite anime and follow every new episode.", 15, 213, 219, 230);
+        draw_pill(renderer, 72, 238, 154, 34, accent_r, accent_g, accent_b);
+        draw_text_px(renderer, 99, 248, "PLAY NOW", 14, 7, 15, 23);
+        if (home_focus_zone == 1 && selected_item == 0) draw_rounded_outline(renderer, 68, 234, 162, 42, accent_r, accent_g, accent_b, 24, 3);
+        draw_pill(renderer, 240, 238, 150, 34, 20, 24, 33);
+        draw_text_px(renderer, 267, 248, "MORE INFO", 14, 242, 245, 250);
+        if (home_focus_zone == 1 && selected_item == 1) draw_rounded_outline(renderer, 236, 234, 158, 42, accent_r, accent_g, accent_b, 24, 3);
 
-        draw_rounded_rect(renderer, 64, 388, 560, 76, 20, 24, 33, 16);
-        draw_rounded_rect(renderer, 680, 388, 560, 76, 20, 24, 33, 16);
-        draw_rounded_rect(renderer, 1296, 388, 560, 76, 20, 24, 33, 16);
-        draw_text_px(renderer, 92, 402, "MY WATCHLIST", 15, accent_r, accent_g, accent_b);
-        { char saved[48]; snprintf(saved, sizeof(saved), "%d saved titles", watchlist_count());
-          draw_text_px(renderer, 92, 428, saved, 18, 241, 244, 249); }
-        draw_text_px(renderer, 708, 402, "AIRING THIS WEEK", 15, accent_r, accent_g, accent_b);
-        draw_text_px(renderer, 708, 428,
-                     home_schedule_ready ? "Weekly schedule ready" : "Explore upcoming episodes",
-                     17, 241, 244, 249);
-        draw_text_px(renderer, 1324, 402, "THIS SEASON", 15, accent_r, accent_g, accent_b);
-        draw_text_px(renderer, 1324, 428,
-                     home_season_ready ? "Season catalog ready" : "Season catalog loading",
-                     17, 241, 244, 249);
-        if (home_focus_zone == 2)
-            draw_rounded_outline(renderer, 64 + selected_item * 616, 384, 560, 84,
-                                 accent_r, accent_g, accent_b, 18, 3);
+        draw_rounded_rect(renderer, 64, 284, 560, 54, 20, 24, 33, 16);
+        draw_rounded_rect(renderer, 680, 284, 560, 54, 20, 24, 33, 16);
+        draw_rounded_rect(renderer, 1296, 284, 560, 54, 20, 24, 33, 16);
+        draw_text_px(renderer, 88, 292, "MY WATCHLIST", 13, accent_r, accent_g, accent_b);
+        { char saved[48]; snprintf(saved, sizeof(saved), "%d saved titles", watchlist_count()); draw_text_px(renderer, 88, 311, saved, 16, 241, 244, 249); }
+        draw_text_px(renderer, 704, 292, "AIRING THIS WEEK", 13, accent_r, accent_g, accent_b);
+        draw_text_px(renderer, 704, 311, home_schedule_ready ? "Weekly schedule ready" : "Explore upcoming episodes", 15, 241, 244, 249);
+        draw_text_px(renderer, 1320, 292, "THIS SEASON", 13, accent_r, accent_g, accent_b);
+        draw_text_px(renderer, 1320, 311, home_season_ready ? "Season catalog ready" : "Season catalog loading", 15, 241, 244, 249);
+        if (home_focus_zone == 2) draw_rounded_outline(renderer, 60 + selected_item * 616, 280, 568, 62, accent_r, accent_g, accent_b, 18, 3);
 
-        draw_text_px(renderer, 64, 478, "Trending Now", 22, 244, 247, 252);
-        draw_text_px(renderer, 258, 484, "LIVE FROM ANILIST", 13, 125, 141, 161);
+        draw_text_px(renderer, 64, 350, "Trending Now", 21, 244, 247, 252);
+        draw_text_px(renderer, 250, 356, "LIVE FROM ANILIST", 12, 125, 141, 161);
         for (int i = 0; i < 6; ++i) {
             int x = 64 + i * 304;
-            poster_card(renderer, x, 510, 190, 132, i, (size_t)i,
+            poster_card(renderer, x, 380, 185, 265, i, (size_t)i,
                         home_focus_zone == 3 && selected_item == i,
                         home_catalog_ready ? "Anime title" : "Loading");
         }
-
-        draw_text_px(renderer, 64, 682, "This Season", 22, 244, 247, 252);
-        draw_text_px(renderer, 250, 688, "SEASONAL ANILIST PICKS", 13, 125, 141, 161);
+        draw_text_px(renderer, 64, 680, "This Season", 21, 244, 247, 252);
+        draw_text_px(renderer, 250, 686, "SEASONAL ANILIST PICKS", 12, 125, 141, 161);
         for (int i = 0; i < 6; ++i) {
             size_t slot = ANILIST_RESULT_CAP + (size_t)i;
             int x = 64 + i * 304;
-            poster_card(renderer, x, 714, 190, 132, i, slot,
+            poster_card(renderer, x, 710, 185, 265, i, slot,
                         home_focus_zone == 4 && selected_item == i,
                         home_season_ready ? "Season title" : "Loading");
         }
