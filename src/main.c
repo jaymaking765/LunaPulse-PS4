@@ -1174,27 +1174,29 @@ static void draw_wrapped_text_px(SDL_Renderer *r, int x, int y,
     while (*cursor && line_number < max_lines) {
         size_t used = 0;
         const char *last_space = NULL;
-        while (cursor[used] && cursor[used] != '\\n' &&
+        while (cursor[used] && cursor[used] != '\n' &&
                used < (size_t)max_chars) {
             if (cursor[used] == ' ') last_space = cursor + used;
             ++used;
         }
-        if (cursor[used] && cursor[used] != '\\n' && used == (size_t)max_chars &&
+        if (cursor[used] && cursor[used] != '\n' && used == (size_t)max_chars &&
             last_space && last_space > cursor)
             used = (size_t)(last_space - cursor);
-        if (used == 0 && *cursor != '\\n') {
+        if (used == 0 && *cursor != '\n') {
             used = 1;
         }
         memcpy(line, cursor, used);
-        line[used] = '\\0';
+        line[used] = '\0';
         draw_text_px(r, x, y + line_number * (pixels + 8), line,
                      pixels, red, green, blue);
         ++line_number;
         cursor += used;
         while (*cursor == ' ') ++cursor;
-        if (*cursor == '\\n') ++cursor;
+        if (*cursor == '\n') ++cursor;
     }
 }
+
+static size_t cover_slot_for_media(int media_id);
 
 static int copy_selected_media(AnilistMedia *out, size_t *cover_slot)
 {
@@ -1991,7 +1993,11 @@ static void draw_ui(SDL_Renderer *renderer) {
         } else {
             draw_rounded_rect(renderer, 310, 218, 250, 360, 20, 24, 33, 18);
         }
-        draw_text_px(renderer, 600, 218, selected_item_title(), 31, 244, 247, 252);
+        draw_text_px(renderer, 600, 218,
+                     has_detail_media ?
+                     (detail_media.english[0] ? detail_media.english : detail_media.romaji) :
+                     selected_item_title(),
+                     31, 244, 247, 252);
 
         if (has_detail_media) {
             char metadata[256];
