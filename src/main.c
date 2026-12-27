@@ -1310,9 +1310,9 @@ static void draw_profile_picker(SDL_Renderer *renderer) {
         draw_text_px(renderer, x + 54, 602,
                      i == active_profile ? "CURRENT PROFILE" :
                      (i == 2 ? "CREATE LOCAL PROFILE" : "SELECT PROFILE"),
-                     15, i == active_profile ? 0 : 150,
-                     i == active_profile ? 168 : 163,
-                     i == active_profile ? 255 : 180);
+                     15, i == active_profile ? accent_r : 150,
+                     i == active_profile ? accent_g : 163,
+                     i == active_profile ? accent_b : 180);
     }
     draw_text_px(renderer, 64, 944, "UP / DOWN  SELECT       X  CONTINUE       O  BACK",
                  15, 174, 185, 199);
@@ -1679,11 +1679,11 @@ static void draw_ui(SDL_Renderer *renderer) {
             for (int i = 0; i < 9; ++i) {
                 int widths[] = {74, 64, 108, 82, 82, 112, 104, 92, 92};
                 draw_pill(renderer, x, search_open ? 286 : 226, widths[i], 38,
-                          i == 0 ? 0 : 20, i == 0 ? 168 : 24,
-                          i == 0 ? 255 : 33);
+                          i == 0 ? accent_r : 20, i == 0 ? accent_g : 24,
+                          i == 0 ? accent_b : 33);
                 draw_text_px(renderer, x + 16, search_open ? 297 : 237, filters[i], 14,
-                             i == 0 ? 7 : 190, i == 0 ? 15 : 201,
-                             i == 0 ? 23 : 216);
+                             i == 0 ? 255 : 190, i == 0 ? 255 : 201,
+                             i == 0 ? 255 : 216);
                 x += widths[i] + 12;
             }
         }
@@ -1944,6 +1944,7 @@ static uint64_t ui_signature(void) {
 static void move_nav(int direction) {
     if (direction == 0) return;
     selected_nav = (selected_nav + direction + NAV_COUNT) % NAV_COUNT;
+    header_action_focus = -1;
     content_focus = 0;
     home_focus_zone = 0;
     detail_open = 0;
@@ -1954,6 +1955,7 @@ static void move_nav(int direction) {
 
 static void open_settings(void) {
     settings_open = 1;
+    header_action_focus = -1;
     settings_focus = 0;
     detail_open = 0;
     content_focus = 0;
@@ -1971,7 +1973,10 @@ static void close_settings(void) {
 }
 
 static void open_search(void) {
-    if (manifest_editing) { manifest_editing = 0; SDL_StopTextInput(); }
+    if (manifest_editing) {
+        snprintf(manifest_url, sizeof(manifest_url), "%s", manifest_original);
+        manifest_editing = 0; SDL_StopTextInput();
+    }
     scene = LP_SCENE_MAIN; settings_open = 0; notifications_open = 0; detail_open = 0;
     selected_nav = 1;
     content_focus = 0;
