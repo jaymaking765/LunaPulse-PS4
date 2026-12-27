@@ -170,15 +170,15 @@ int anilist_fetch_catalog(char *response, size_t response_capacity,
         return -13;
     }
 
-    lp_boot_log("HTTP ARTWORK: get status begin");
+    lp_boot_log("HTTP CATALOG: get status begin");
     result = sceHttpGetStatusCode(request_id, &status_code);
-    lp_boot_log(result >= 0 ? "HTTP ARTWORK: get status returned" : "HTTP ARTWORK: get status failed");
+    lp_boot_log(result >= 0 ? "HTTP CATALOG: get status returned" : "HTTP CATALOG: get status failed");
     if (result < 0 || status_code != 200) {
         close_request(request_id, connection_id, template_id);
         return status_code > 0 ? -1000 - status_code : -14;
     }
 
-    lp_boot_log("HTTP ARTWORK: response read begin");
+    lp_boot_log("HTTP CATALOG: response read begin");
     for (;;) {
         int received = sceHttpReadData(request_id, chunk, sizeof(chunk));
         if (received < 0) {
@@ -272,12 +272,15 @@ int anilist_fetch_cover(const char *url, uint8_t *image,
         return -35;
     }
 
+    lp_boot_log("HTTP ARTWORK: get status begin");
     result = sceHttpGetStatusCode(request_id, &status_code);
+    lp_boot_log(result >= 0 ? "HTTP ARTWORK: get status returned" : "HTTP ARTWORK: get status failed");
     if (result < 0 || status_code != 200) {
         close_request(request_id, connection_id, template_id);
         return status_code > 0 ? -2000 - status_code : -36;
     }
 
+    lp_boot_log("HTTP ARTWORK: response read begin");
     for (;;) {
         int received = sceHttpReadData(request_id, chunk, sizeof(chunk));
         if (received < 0) {
