@@ -780,7 +780,7 @@ static void toggle_selected_watchlist(void) {
 
 static int publish_downloaded_cover(const char *url, size_t slot,
                                      const char *kind, size_t item_index,
-                                     int media_id) {
+                                     int media_id, size_t max_bytes) {
     uint8_t *transfer_buffer = NULL, *owned_buffer = NULL;
     size_t image_size = 0;
     int result = 0;
@@ -811,18 +811,19 @@ static int publish_downloaded_cover(const char *url, size_t slot,
         snprintf(crumb, sizeof(crumb), "ARTWORK: %s[%u] download begin",
                  kind, (unsigned int)item_index);
         lp_boot_log(crumb);
-        transfer_buffer = (uint8_t *)malloc(LP_COVER_MAX_BYTES);
+        if (max_bytes == 0) max_bytes = LP_COVER_MAX_BYTES;
+        transfer_buffer = (uint8_t *)malloc(max_bytes);
         if (!transfer_buffer) {
             lp_boot_log("ARTWORK: transfer buffer allocation failed");
             return -2;
         }
-        result = anilist_fetch_cover(url, transfer_buffer, LP_COVER_MAX_BYTES,
+        result = anilist_fetch_cover(url, transfer_buffer, max_bytes,
                                      &image_size);
         snprintf(crumb, sizeof(crumb),
                  "ARTWORK: %s[%u] download end result=%d bytes=%u",
                  kind, (unsigned int)item_index, result, (unsigned int)image_size);
         lp_boot_log(crumb);
-        if (result != 0 || image_size == 0 || image_size > LP_COVER_MAX_BYTES) {
+        if (result != 0 || image_size == 0 || image_size > max_bytes) {
             free(transfer_buffer);
             return result ? result : -3;
         }
@@ -871,7 +872,8 @@ static int focused_banner_worker(void *opaque) {
     if (job) {
         lp_boot_log("BANNER: focused banner download started");
         result = publish_downloaded_cover(job->url, ANILIST_HERO_SLOT,
-                                          "FOCUSED_BANNER", 0, 0);
+                                          "FOCUSED_BANNER", 0, 0,
+                                          ANILIST_BANNER_MAX_BYTES);
         if (anilist_mutex && SDL_LockMutex(anilist_mutex) == 0) {
             if (result == 0) banner_display_id = job->media_id;
             banner_loading = 0;
@@ -931,6 +933,7 @@ static void update_focused_banner(void) {
     if (!banner_thread) {
         if (SDL_LockMutex(anilist_mutex) == 0) {
             banner_loading = 0;
+            banner_requested_id = -1;
             SDL_UnlockMutex(anilist_mutex);
         }
         free(job);
@@ -1003,15 +1006,20 @@ static int anilist_worker(void *unused) {
     if (result == 0) {
         for (size_t i = 0; i < parsed_count && i < ANILIST_RESULT_CAP; ++i)
             (void)publish_downloaded_cover(data->trending[i].cover_url, i,
-                                           "TRENDING", i, data->trending[i].id);
+                                           "TRENDING", i, data->trending[i].id,
+                                           LP_COVER_MAX_BYTES);
         for (size_t i = 0; i < season_count && i < ANILIST_RESULT_CAP; ++i)
             (void)publish_downloaded_cover(data->seasonal[i].cover_url,
                                            ANILIST_RESULT_CAP + i, "SEASONAL", i,
-                                           data->seasonal[i].id);
+                                           data->seasonal[i].id,
+                                           LP_COVER_MAX_BYTES);
         if (parsed_count > 0) {
             const char *hero = data->trending[0].banner_url[0]
                 ? data->trending[0].banner_url : data->trending[0].cover_url;
-            (void)publish_downloaded_cover(hero, ANILIST_HERO_SLOT, "HERO", 0, 0);
+            (void)publish_downloaded_cover(hero, ANILIST_HERO_SLOT, "HERO", 0, 0,
+                                          data->trending[0].banner_url[0]
+                                              ? ANILIST_BANNER_MAX_BYTES
+                                              : LP_COVER_MAX_BYTES);
         }
     }
     if (SDL_LockMutex(anilist_mutex) != 0) {
