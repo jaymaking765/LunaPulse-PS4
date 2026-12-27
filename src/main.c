@@ -1501,8 +1501,8 @@ static void draw_profile_picker(SDL_Renderer *renderer) {
     /* Quiet branded header and centered profile-selection hierarchy. */
     draw_brand_mark(renderer, 884, 82);
     draw_text_px(renderer, 930, 91, "LunaPulse", 22, 210, 220, 235);
-    draw_text_px(renderer, 0, 218, "Who's watching?", 42, 246, 248, 252);
-    draw_text_px(renderer, 0, 280, "Choose a profile to continue", 18, 145, 158, 178);
+    draw_text_px(renderer, 787, 218, "Who's watching?", 42, 246, 248, 252);
+    draw_text_px(renderer, 821, 280, "Choose a profile to continue", 18, 145, 158, 178);
 
     for (int i = 0; i < 3; ++i) {
         int x = card_x[i];
@@ -1536,10 +1536,10 @@ static void draw_profile_picker(SDL_Renderer *renderer) {
             draw_avatar_icon(renderer, center_x, center_y);
         }
 
-        draw_text_px(renderer, 0, 608, profile_names[i], 25,
+        draw_text_px(renderer, center_x - (int)(strlen(profile_names[i]) * 14 / 2), 608, profile_names[i], 25,
                      focused ? 250 : 220, focused ? 252 : 226,
                      focused ? 255 : 237);
-        draw_text_px(renderer, 0, 654,
+        draw_text_px(renderer, center_x - (int)(strlen(i == 2 ? "CREATE PROFILE" : (i == active_profile ? "CURRENT PROFILE" : "SELECT PROFILE")) * 8 / 2), 654,
                      i == 2 ? "CREATE PROFILE" :
                      (i == active_profile ? "CURRENT PROFILE" : "SELECT PROFILE"),
                      14, i == active_profile && i != 2 ? accent_r : 145,
@@ -1549,8 +1549,8 @@ static void draw_profile_picker(SDL_Renderer *renderer) {
 
     draw_rounded_rect(renderer, 790, 826, 340, 58, 18, 24, 33, 255);
     draw_rounded_outline(renderer, 790, 826, 340, 58, 54, 64, 80, 255, 1);
-    draw_text_px(renderer, 0, 846, "MANAGE PROFILES", 15, 194, 205, 220);
-    draw_text_px(renderer, 0, 966, "LEFT / RIGHT  SELECT       X  CONTINUE       O  BACK",
+    draw_text_px(renderer, 902, 846, "MANAGE PROFILES", 15, 194, 205, 220);
+    draw_text_px(renderer, 742, 966, "LEFT / RIGHT  SELECT       X  CONTINUE       O  BACK",
                  15, 145, 158, 178);
 }
 
@@ -2671,7 +2671,9 @@ static void handle_dualshock4(void) {
         else if (state.buttons & ORBIS_PAD_BUTTON_RIGHT) horizontal = 1;
         direction = direction_repeat(vertical ? vertical * 2 : horizontal);
         if (scene == LP_SCENE_PROFILE_PICKER) {
-            if (direction == -2 || direction == 2) {
+            if (direction == -1 || direction == 1) {
+                selected_item = (selected_item + direction + 3) % 3;
+            } else if (direction == -2 || direction == 2) {
                 selected_item = (selected_item + (direction < 0 ? 2 : 1)) % 3;
             }
             if (pressed & ORBIS_PAD_BUTTON_CROSS) {
@@ -2903,9 +2905,12 @@ static void handle_events(void) {
         }
         if (event.type == SDL_KEYDOWN && !event.key.repeat) {
             if (scene == LP_SCENE_PROFILE_PICKER) {
-                if (event.key.keysym.sym == SDLK_UP ||
+                if (event.key.keysym.sym == SDLK_LEFT ||
+                    event.key.keysym.sym == SDLK_RIGHT ||
+                    event.key.keysym.sym == SDLK_UP ||
                     event.key.keysym.sym == SDLK_DOWN) {
-                    int delta = event.key.keysym.sym == SDLK_UP ? -1 : 1;
+                    int delta = (event.key.keysym.sym == SDLK_LEFT ||
+                                 event.key.keysym.sym == SDLK_UP) ? -1 : 1;
                     selected_item = (selected_item + delta + 3) % 3;
                 } else if (event.key.keysym.sym == SDLK_RETURN ||
                            event.key.keysym.sym == SDLK_SPACE) {
