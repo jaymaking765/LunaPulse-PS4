@@ -1522,7 +1522,7 @@ static void poster_card(SDL_Renderer *r, int x, int y, int w, int h,
         draw_text_px(r, x, y + h + 10, clipped_title, 17, 226, 231, 240);
     }
     if (score > 0) {
-        char score_text[24]; snprintf(score_text, sizeof(score_text), "* %d", score);
+        char score_text[24]; snprintf(score_text, sizeof(score_text), "* %d.%d", score / 10, score % 10);
         draw_pill(r, x + w - 64, y + 8, 60, 26, 20, 24, 33);
         draw_text_px(r, x + w - 58, y + 13, score_text, 13, 255, 255, 255);
     }
