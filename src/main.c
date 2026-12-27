@@ -895,7 +895,7 @@ static void update_focused_banner(void) {
         return;
 
     if (SDL_LockMutex(anilist_mutex) != 0) return;
-    loading = banner_loading;
+    loading = banner_loading || anilist_loading;
     SDL_UnlockMutex(anilist_mutex);
     if (media.id == banner_requested_id || loading) return;
 
