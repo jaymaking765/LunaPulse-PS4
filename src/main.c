@@ -1062,22 +1062,29 @@ static void draw_rounded_outline(SDL_Renderer *r, int x, int y, int w, int h,
     if (radius > w / 2) radius = w / 2;
     if (radius > h / 2) radius = h / 2;
     if (thickness < 1) thickness = 1;
+    if (thickness > radius) thickness = radius;
     SDL_SetRenderDrawColor(r, red, green, blue, 255);
-    SDL_RenderDrawLine(r, x + radius, y, x + w - radius - 1, y);
-    SDL_RenderDrawLine(r, x + radius, y + h - 1, x + w - radius - 1, y + h - 1);
-    SDL_RenderDrawLine(r, x, y + radius, x, y + h - radius - 1);
-    SDL_RenderDrawLine(r, x + w - 1, y + radius, x + w - 1, y + h - radius - 1);
-    for (int corner = 0; corner < 4; ++corner) {
-        int cx = x + (corner == 0 || corner == 3 ? radius : w - radius - 1);
-        int cy = y + (corner < 2 ? radius : h - radius - 1);
+    for (int t = 0; t < thickness; ++t) {
+        int rr = radius - t;
+        int left = x + t, right = x + w - 1 - t;
+        int top = y + t, bottom = y + h - 1 - t;
+        int centers_x[4] = {left + rr, right - rr, right - rr, left + rr};
+        int centers_y[4] = {top + rr, top + rr, bottom - rr, bottom - rr};
         static const int arc_start[4] = {180, 270, 0, 90};
-        int start = arc_start[corner];
-        for (int a = 0; a <= 90; a += 3) {
-            float angle = (float)(start + a) * 3.14159265f / 180.0f;
-            int px = cx + (int)lroundf((float)radius * cosf(angle));
-            int py = cy + (int)lroundf((float)radius * sinf(angle));
-            for (int t = 0; t < thickness; ++t)
+        SDL_RenderDrawLine(r, left + rr, top, right - rr, top);
+        SDL_RenderDrawLine(r, left + rr, bottom, right - rr, bottom);
+        SDL_RenderDrawLine(r, left, top + rr, left, bottom - rr);
+        SDL_RenderDrawLine(r, right, top + rr, right, bottom - rr);
+        for (int corner = 0; corner < 4; ++corner) {
+            for (int angle_step = 0; angle_step <= 90; angle_step += 3) {
+                float angle = (float)(arc_start[corner] + angle_step) *
+                              3.14159265f / 180.0f;
+                int px = centers_x[corner] +
+                         (int)lroundf((float)rr * cosf(angle));
+                int py = centers_y[corner] +
+                         (int)lroundf((float)rr * sinf(angle));
                 SDL_RenderDrawPoint(r, px, py);
+            }
         }
     }
 }
