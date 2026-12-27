@@ -23,6 +23,30 @@ static void test_valid_response(void)
     assert(out[1].id == 102 && out[1].episodes == 12 && out[1].english[0] == '\0');
 }
 
+
+/* Ongoing anime commonly reports episodes:null. Verify the parser derives
+   the already-aired count from nextAiringEpisode.episode - 1 and preserves
+   the description and genres used by Title Details. */
+static void test_ongoing_media_metadata(void)
+{
+    const char *json =
+        "{\"data\":{\"Page\":{\"media\":["
+        "{\"id\":999,\"title\":{\"romaji\":\"One Piece\"},"
+        "\"episodes\":null,\"nextAiringEpisode\":{\"episode\":1150},"
+        "\"description\":\"A long-running <i>adventure</i> &amp; mystery.\","
+        "\"genres\":[\"Action\",\"Adventure\"]}]}}}";
+    AnilistMedia out[2];
+    size_t count = 0;
+
+    assert(anilist_parse_trending(json, strlen(json), out, 2, &count) == 0);
+    assert(count == 1);
+    assert(out[0].id == 999);
+    assert(out[0].episodes == 1149);
+    assert(out[0].next_airing_episode == 1150);
+    assert(strcmp(out[0].description, "A long-running adventure & mystery.") == 0);
+    assert(strcmp(out[0].genres, "Action, Adventure") == 0);
+}
+
 static void test_invalid_json(void)
 {
     AnilistMedia out[4];
@@ -90,6 +114,7 @@ static void test_catalog_sections(void)
 int main(void)
 {
     test_valid_response();
+    test_ongoing_media_metadata();
     test_invalid_json();
     test_bounds_and_missing_fields();
     test_catalog_sections();
