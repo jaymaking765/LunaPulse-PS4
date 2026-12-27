@@ -119,9 +119,6 @@ int lp_image_cache_write_disk(int media_id, const void *bytes, size_t length)
     if (media_id <= 0 || !bytes || length < 4 ||
         length > LP_IMAGE_MAX_BYTES)
         return -1;
-    if (!((const uint8_t *)bytes)[0] == 0xff) {
-        /* Signature validation below handles both supported formats. */
-    }
     if (!((((const uint8_t *)bytes)[0] == 0xff &&
            ((const uint8_t *)bytes)[1] == 0xd8 &&
            ((const uint8_t *)bytes)[2] == 0xff) ||
@@ -153,9 +150,13 @@ int lp_image_cache_write_disk(int media_id, const void *bytes, size_t length)
         offset += (size_t)count;
     }
 
-    if (fsync(fd) != 0 || close(fd) != 0) {
-        unlink(temporary);
-        return -1;
+    {
+        int sync_result = fsync(fd);
+        int close_result = close(fd);
+        if (sync_result != 0 || close_result != 0) {
+            unlink(temporary);
+            return -1;
+        }
     }
     if (rename(temporary, path) != 0) {
         unlink(temporary);
