@@ -114,6 +114,7 @@ typedef struct {
 static LpPanelTexture panel_cache[LP_PANEL_CACHE_CAPACITY];
 static uint32_t panel_cache_clock;
 
+static int lp_contains_case(const char *text, const char *query);
 static void clear_panel_cache(void);
 static void clear_cover_cache(void);
 static void request_anilist_refresh(void);
