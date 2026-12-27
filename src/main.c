@@ -1596,6 +1596,9 @@ static void draw_ui(SDL_Renderer *renderer) {
     draw_bell_icon(renderer, 1670, 41);
     draw_filled_circle(renderer, 1790, 43, 26, 20, 24, 33, 255);
     draw_avatar_icon(renderer, 1790, 43);
+    if (header_action_focus == 0) draw_rounded_outline(renderer, 1548, 11, 64, 64, accent_r, accent_g, accent_b, 30, 3);
+    if (header_action_focus == 1) draw_rounded_outline(renderer, 1638, 11, 64, 64, accent_r, accent_g, accent_b, 30, 3);
+    if (header_action_focus == 2) draw_rounded_outline(renderer, 1758, 10, 64, 66, accent_r, accent_g, accent_b, 30, 3);
 
     if (selected_nav == 0) {
         char hero_title[ANILIST_TITLE_CAP] = "Discover Anime";
