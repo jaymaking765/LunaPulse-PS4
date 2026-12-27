@@ -79,6 +79,10 @@ static const Uint8 background_palette[4][3] = {{11,13,18},{0,0,0},{13,21,38},{18
 #define ANILIST_RESPONSE_CAP 65536
 static SDL_mutex *anilist_mutex = NULL;
 static SDL_Thread *anilist_thread = NULL;
+static SDL_Thread *banner_thread = NULL;
+static int banner_loading = 0;
+static int banner_requested_id = -1;
+static int banner_display_id = -1;
 static AnilistMedia anilist_items[ANILIST_RESULT_CAP];
 static AnilistMedia seasonal_items[ANILIST_RESULT_CAP];
 typedef struct {
@@ -853,6 +857,85 @@ static int publish_downloaded_cover(const char *url, size_t slot,
              kind, (unsigned int)item_index, (unsigned int)slot);
     lp_boot_log(crumb);
     return 0;
+}
+
+typedef struct {
+    char url[ANILIST_BANNER_CAP];
+    int media_id;
+} BannerJob;
+
+static int focused_banner_worker(void *opaque) {
+    BannerJob *job = (BannerJob *)opaque;
+    int result = -1;
+    if (job) {
+        lp_boot_log("BANNER: focused banner download started");
+        result = publish_downloaded_cover(job->url, ANILIST_HERO_SLOT,
+                                          "FOCUSED_BANNER", 0, 0);
+        if (anilist_mutex && SDL_LockMutex(anilist_mutex) == 0) {
+            if (result == 0) banner_display_id = job->media_id;
+            banner_loading = 0;
+            ++anilist_revision;
+            SDL_UnlockMutex(anilist_mutex);
+        }
+        lp_boot_log(result == 0 ? "BANNER: focused banner published" :
+                                  "BANNER: focused banner failed");
+        free(job);
+    }
+    return result;
+}
+
+static void update_focused_banner(void) {
+    AnilistMedia media;
+    BannerJob *job;
+    int loading;
+    if (selected_nav != 0 || scene != LP_SCENE_MAIN || !anilist_mutex)
+        return;
+    if (!copy_selected_media(&media, NULL) || media.id <= 0 ||
+        !media.banner_url[0])
+        return;
+
+    if (SDL_LockMutex(anilist_mutex) != 0) return;
+    loading = banner_loading;
+    SDL_UnlockMutex(anilist_mutex);
+    if (media.id == banner_requested_id || loading) return;
+
+    if (banner_thread) {
+        SDL_WaitThread(banner_thread, NULL);
+        banner_thread = NULL;
+    }
+
+    job = (BannerJob *)calloc(1, sizeof(*job));
+    if (!job) return;
+    snprintf(job->url, sizeof(job->url), "%s", media.banner_url);
+    job->media_id = media.id;
+
+    if (SDL_LockMutex(anilist_mutex) != 0) {
+        free(job);
+        return;
+    }
+    if (cover_slots[ANILIST_HERO_SLOT].texture) {
+        SDL_DestroyTexture(cover_slots[ANILIST_HERO_SLOT].texture);
+        cover_slots[ANILIST_HERO_SLOT].texture = NULL;
+    }
+    free(cover_slots[ANILIST_HERO_SLOT].bytes);
+    cover_slots[ANILIST_HERO_SLOT].bytes = NULL;
+    cover_slots[ANILIST_HERO_SLOT].length = 0;
+    banner_loading = 1;
+    banner_requested_id = media.id;
+    banner_display_id = -1;
+    SDL_UnlockMutex(anilist_mutex);
+
+    banner_thread = SDL_CreateThread(focused_banner_worker,
+                                     "LunaPulseFocusedBanner", job);
+    if (!banner_thread) {
+        if (SDL_LockMutex(anilist_mutex) == 0) {
+            banner_loading = 0;
+            SDL_UnlockMutex(anilist_mutex);
+        }
+        free(job);
+        SDL_Log("LunaPulse: could not start focused banner worker: %s",
+                SDL_GetError());
+    }
 }
 
 static int anilist_worker(void *unused) {
@@ -1748,8 +1831,10 @@ static void draw_ui(SDL_Renderer *renderer) {
         if (anilist_mutex) {
             SDL_LockMutex(anilist_mutex);
             draw_cached_cover(renderer,
-                has_focused_media && focused_slot < ANILIST_HERO_SLOT ?
-                focused_slot : ANILIST_HERO_SLOT,
+                has_focused_media && banner_display_id == focused_media.id ?
+                ANILIST_HERO_SLOT :
+                (has_focused_media && focused_slot < ANILIST_HERO_SLOT ?
+                 focused_slot : ANILIST_HERO_SLOT),
                 672, 104, 1248, 220);
             SDL_UnlockMutex(anilist_mutex);
         }
@@ -3072,6 +3157,7 @@ int main(int argc, char **argv) {
             }
             handle_events();
             handle_dualshock4();
+            update_focused_banner();
             {
                 int target_scroll = (selected_nav == 0 && home_focus_zone == 4) ? 20 : 0;
                 if (home_scroll_y < target_scroll) home_scroll_y += 4;
@@ -3139,6 +3225,10 @@ int main(int argc, char **argv) {
     /* Join the owned worker before releasing its mutex or shutting SDL down.
        This prevents a detached network thread from touching destroyed SDL
        synchronization state during application exit. */
+    if (banner_thread) {
+        SDL_WaitThread(banner_thread, NULL);
+        banner_thread = NULL;
+    }
     if (anilist_thread) {
         SDL_WaitThread(anilist_thread, NULL);
         anilist_thread = NULL;
