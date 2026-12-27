@@ -4,16 +4,26 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Fetches a small public AniList trending-anime result as raw GraphQL JSON.
-   Returns 0 on HTTP 200, negative on setup/transport/HTTP/buffer errors.
-   TLS certificate verification remains enabled; no account token is needed. */
+/* Public AniList GraphQL catalog limits. The catalog query returns trending,
+   seasonal, and airing media with the metadata required by the native UI:
+   titles, episodes, average score, description, genres, format, season year,
+   next-airing episode, cover images, and banner images. */
+#define ANILIST_COVER_MAX_BYTES (8u * 1024u * 1024u)
+#define ANILIST_BANNER_MAX_BYTES (8u * 1024u * 1024u)
+
+/* Initializes the platform HTTP/network stack once from the AniList worker.
+   Returns 0 on success or a negative platform/setup error. */
 int anilist_network_init(void);
 
+/* Fetches the public AniList GraphQL catalog as raw JSON.
+   The response includes trending, seasonal, and airing media metadata.
+   Returns 0 on HTTP 200, negative on setup/transport/HTTP/buffer errors. */
 int anilist_fetch_catalog(char *response, size_t response_capacity,
                           size_t *response_size);
 
-/* Download one AniList CDN cover into a caller-owned bounded buffer.
-   Only HTTPS URLs on the AniList image CDN are accepted. */
+/* Download one AniList CDN artwork image into a caller-owned bounded buffer.
+   Only HTTPS URLs on the official AniList image CDN are accepted.
+   The caller may persist the returned bytes in the local artwork cache. */
 int anilist_fetch_cover(const char *url, uint8_t *image, size_t image_capacity,
                         size_t *image_size);
 
