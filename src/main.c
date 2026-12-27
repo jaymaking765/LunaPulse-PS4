@@ -1892,22 +1892,30 @@ static void draw_ui(SDL_Renderer *renderer) {
         draw_text_px(renderer, 1320, 361, home_season_ready ? "Season catalog ready" : "Season catalog loading", 15, 241, 244, 249);
         if (home_focus_zone == 2) draw_rounded_outline(renderer, 60 + selected_item * 616, 330, 568, 62, accent_r, accent_g, accent_b, 18, 3);
 
-        draw_text_px(renderer, 64, 400, "Trending Now", 21, 244, 247, 252);
-        draw_text_px(renderer, 250, 406, "LIVE FROM ANILIST", 12, 125, 141, 161);
-        for (int i = 0; i < 6; ++i) {
-            int x = 64 + i * 304;
-            poster_card(renderer, x, 430, 185, 265, i, (size_t)i,
-                        home_focus_zone == 3 && selected_item == i,
-                        home_catalog_ready ? "Anime title" : "Loading");
-        }
-        draw_text_px(renderer, 64, 710 - home_scroll_y, "This Season", 21, 244, 247, 252);
-        draw_text_px(renderer, 250, 716 - home_scroll_y, "SEASONAL ANILIST PICKS", 12, 125, 141, 161);
-        for (int i = 0; i < 6; ++i) {
-            size_t slot = ANILIST_RESULT_CAP + (size_t)i;
-            int x = 64 + i * 304;
-            poster_card(renderer, x, 740 - home_scroll_y, 185, 265, i, slot,
-                        home_focus_zone == 4 && selected_item == i,
-                        home_season_ready ? "Season title" : "Loading");
+        /* The top navigation and hero remain pinned. Only the poster catalog
+           scrolls, inside its own viewport, so rows cannot paint over the
+           pinned header or bottom help bar. All offsets are integer pixels. */
+        {
+            SDL_Rect catalog_viewport = {0, 396, SCREEN_W, 642};
+            SDL_RenderSetClipRect(renderer, &catalog_viewport);
+            draw_text_px(renderer, 64, 400 - home_scroll_y, "Trending Now", 21, 244, 247, 252);
+            draw_text_px(renderer, 250, 406 - home_scroll_y, "LIVE FROM ANILIST", 12, 125, 141, 161);
+            for (int i = 0; i < 6; ++i) {
+                int x = 64 + i * 304;
+                poster_card(renderer, x, 430 - home_scroll_y, 185, 265, i, (size_t)i,
+                            home_focus_zone == 3 && selected_item == i,
+                            home_catalog_ready ? "Anime title" : "Loading");
+            }
+            draw_text_px(renderer, 64, 710 - home_scroll_y, "This Season", 21, 244, 247, 252);
+            draw_text_px(renderer, 250, 716 - home_scroll_y, "SEASONAL ANILIST PICKS", 12, 125, 141, 161);
+            for (int i = 0; i < 6; ++i) {
+                size_t slot = ANILIST_RESULT_CAP + (size_t)i;
+                int x = 64 + i * 304;
+                poster_card(renderer, x, 740 - home_scroll_y, 185, 265, i, slot,
+                            home_focus_zone == 4 && selected_item == i,
+                            home_season_ready ? "Season title" : "Loading");
+            }
+            SDL_RenderSetClipRect(renderer, NULL);
         }
     } else if (selected_nav == 1) {
         draw_text_px(renderer, 64, 126, "Browse", 38, 244, 247, 252);
@@ -3168,9 +3176,16 @@ int main(int argc, char **argv) {
             handle_dualshock4();
             update_focused_banner();
             {
-                int target_scroll = (selected_nav == 0 && home_focus_zone == 4) ? 20 : 0;
-                if (home_scroll_y < target_scroll) home_scroll_y += 4;
-                else if (home_scroll_y > target_scroll) home_scroll_y -= 4;
+                /* Move the catalog by a whole-pixel row offset. Four-pixel
+                   easing keeps motion smooth without fractional text positions. */
+                int target_scroll = (selected_nav == 0 && home_focus_zone == 4) ? 320 : 0;
+                if (home_scroll_y < target_scroll) {
+                    home_scroll_y += 4;
+                    if (home_scroll_y > target_scroll) home_scroll_y = target_scroll;
+                } else if (home_scroll_y > target_scroll) {
+                    home_scroll_y -= 4;
+                    if (home_scroll_y < target_scroll) home_scroll_y = target_scroll;
+                }
             }
             ++fps_window_frames;
             if (show_fps_counter && SDL_GetTicks() - fps_window_start >= 1000) {
