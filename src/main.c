@@ -770,40 +770,70 @@ static void toggle_selected_watchlist(void) {
 }
 
 static int publish_downloaded_cover(const char *url, size_t slot,
-                                     const char *kind, size_t item_index) {
-    uint8_t *transfer_buffer, *owned_buffer;
+                                     const char *kind, size_t item_index,
+                                     int media_id) {
+    uint8_t *transfer_buffer = NULL, *owned_buffer = NULL;
     size_t image_size = 0;
-    int result;
+    int result = 0;
     char crumb[128];
+
     if (!url || !url[0] || slot >= sizeof(cover_slots) / sizeof(cover_slots[0]))
         return -1;
-    snprintf(crumb, sizeof(crumb), "ARTWORK: %s[%u] download begin",
-             kind, (unsigned int)item_index);
-    lp_boot_log(crumb);
-    transfer_buffer = (uint8_t *)malloc(LP_COVER_MAX_BYTES);
-    if (!transfer_buffer) {
-        lp_boot_log("ARTWORK: transfer buffer allocation failed");
-        return -2;
+
+    /* Posters use the media ID as a stable disk-cache key. The hero banner
+       deliberately bypasses this poster cache so a banner can never overwrite
+       the same anime's 2:3 cover image. Disk I/O stays outside the mutex. */
+    if (media_id > 0) {
+        result = lp_image_cache_read_disk(media_id, &owned_buffer, &image_size);
+        if (result == 1) {
+            snprintf(crumb, sizeof(crumb),
+                     "ARTWORK: %s[%u] disk cache hit bytes=%u",
+                     kind, (unsigned int)item_index, (unsigned int)image_size);
+            lp_boot_log(crumb);
+        } else {
+            if (result < 0)
+                lp_boot_log("ARTWORK: disk cache read failed; downloading");
+            owned_buffer = NULL;
+            image_size = 0;
+        }
     }
-    result = anilist_fetch_cover(url, transfer_buffer, LP_COVER_MAX_BYTES,
-                                 &image_size);
-    snprintf(crumb, sizeof(crumb),
-             "ARTWORK: %s[%u] download end result=%d bytes=%u",
-             kind, (unsigned int)item_index, result, (unsigned int)image_size);
-    lp_boot_log(crumb);
-    if (result != 0 || image_size == 0 || image_size > LP_COVER_MAX_BYTES) {
-        free(transfer_buffer);
-        return result ? result : -3;
-    }
-    /* Use an exact-size handoff allocation; avoid realloc fragmentation on PS4. */
-    owned_buffer = (uint8_t *)malloc(image_size);
+
     if (!owned_buffer) {
+        snprintf(crumb, sizeof(crumb), "ARTWORK: %s[%u] download begin",
+                 kind, (unsigned int)item_index);
+        lp_boot_log(crumb);
+        transfer_buffer = (uint8_t *)malloc(LP_COVER_MAX_BYTES);
+        if (!transfer_buffer) {
+            lp_boot_log("ARTWORK: transfer buffer allocation failed");
+            return -2;
+        }
+        result = anilist_fetch_cover(url, transfer_buffer, LP_COVER_MAX_BYTES,
+                                     &image_size);
+        snprintf(crumb, sizeof(crumb),
+                 "ARTWORK: %s[%u] download end result=%d bytes=%u",
+                 kind, (unsigned int)item_index, result, (unsigned int)image_size);
+        lp_boot_log(crumb);
+        if (result != 0 || image_size == 0 || image_size > LP_COVER_MAX_BYTES) {
+            free(transfer_buffer);
+            return result ? result : -3;
+        }
+
+        /* Persist the untouched JPEG/PNG payload before handing it to SDL. */
+        if (media_id > 0 &&
+            lp_image_cache_write_disk(media_id, transfer_buffer, image_size) != 0)
+            lp_boot_log("ARTWORK: disk cache write failed; using RAM copy");
+
+        /* Use an exact-size handoff allocation; avoid realloc fragmentation on PS4. */
+        owned_buffer = (uint8_t *)malloc(image_size);
+        if (!owned_buffer) {
+            free(transfer_buffer);
+            lp_boot_log("ARTWORK: exact-size handoff allocation failed");
+            return -4;
+        }
+        memcpy(owned_buffer, transfer_buffer, image_size);
         free(transfer_buffer);
-        lp_boot_log("ARTWORK: exact-size handoff allocation failed");
-        return -4;
     }
-    memcpy(owned_buffer, transfer_buffer, image_size);
-    free(transfer_buffer);
+
     if (SDL_LockMutex(anilist_mutex) != 0) {
         free(owned_buffer);
         lp_boot_log("ARTWORK: catalog mutex lock failed at handoff");
@@ -814,6 +844,7 @@ static int publish_downloaded_cover(const char *url, size_t slot,
     cover_slots[slot].length = image_size;
     ++anilist_revision;
     SDL_UnlockMutex(anilist_mutex);
+
     snprintf(crumb, sizeof(crumb), "ARTWORK: %s[%u] bytes published slot=%u",
              kind, (unsigned int)item_index, (unsigned int)slot);
     lp_boot_log(crumb);
@@ -884,14 +915,15 @@ static int anilist_worker(void *unused) {
     if (result == 0) {
         for (size_t i = 0; i < parsed_count && i < ANILIST_RESULT_CAP; ++i)
             (void)publish_downloaded_cover(data->trending[i].cover_url, i,
-                                           "TRENDING", i);
+                                           "TRENDING", i, data->trending[i].id);
         for (size_t i = 0; i < season_count && i < ANILIST_RESULT_CAP; ++i)
             (void)publish_downloaded_cover(data->seasonal[i].cover_url,
-                                           ANILIST_RESULT_CAP + i, "SEASONAL", i);
+                                           ANILIST_RESULT_CAP + i, "SEASONAL", i,
+                                           data->seasonal[i].id);
         if (parsed_count > 0) {
             const char *hero = data->trending[0].banner_url[0]
                 ? data->trending[0].banner_url : data->trending[0].cover_url;
-            (void)publish_downloaded_cover(hero, ANILIST_HERO_SLOT, "HERO", 0);
+            (void)publish_downloaded_cover(hero, ANILIST_HERO_SLOT, "HERO", 0, 0);
         }
     }
     if (SDL_LockMutex(anilist_mutex) != 0) {
