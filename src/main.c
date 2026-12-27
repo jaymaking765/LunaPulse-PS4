@@ -10,12 +10,14 @@
 #include <math.h>
 #include <dirent.h>
 #include <ctype.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <time.h>
 #include <sys/stat.h>
+#include <orbis/_types/errors.h>
 
 #define SCREEN_W 1920
 #define SCREEN_H 1080
@@ -110,6 +112,8 @@ static uint32_t panel_cache_clock;
 static void clear_panel_cache(void);
 static void clear_cover_cache(void);
 static void request_anilist_refresh(void);
+static void lp_boot_log(const char *step);
+static void lp_boot_log_close(void);
 
 enum {
     LP_SCENE_MAIN = 0,
@@ -120,7 +124,10 @@ enum {
 static int config_file_path(char *path, size_t capacity, int temporary) {
     const char *filename = temporary ? "config.tmp" : "config.json";
     int written;
-    mkdir("/data/LunaPulse", 0777);
+    if (mkdir("/data/LunaPulse", 0777) != 0 && errno != EEXIST) {
+        SDL_Log("LunaPulse: cannot create /data/LunaPulse: errno=%d", errno);
+        return 0;
+    }
     written = snprintf(path, capacity, "/data/LunaPulse/%s", filename);
     return written > 0 && (size_t)written < capacity;
 }
@@ -314,33 +321,73 @@ static void lp_log_output(void *userdata, int category,
     fflush(file);
 }
 
-/* Logs are stored in this app's SDL per-title writable data directory.
-   Flush every line so the last successful stage survives a hard crash. */
+static void lp_boot_log(const char *step) {
+    if (!lp_log_file || !step) return;
+    fprintf(lp_log_file, "BOOT: %s\n", step);
+    fflush(lp_log_file);
+}
+
+static void lp_boot_log_close(void) {
+    if (!lp_log_file) return;
+    fclose(lp_log_file);
+    lp_log_file = NULL;
+}
+
+/* Open the boot log before SDL initialization so early startup failures leave
+   a flushed breadcrumb at the PS4 data path. */
+static void lp_boot_log_init(void) {
+    struct stat info;
+    if (mkdir("/data/LunaPulse", 0777) != 0 && errno != EEXIST) {
+        fprintf(stderr, "LunaPulse: mkdir /data/LunaPulse failed: errno=%d\n",
+                errno);
+        return;
+    }
+    if (stat("/data/LunaPulse", &info) != 0 || !S_ISDIR(info.st_mode)) {
+        fprintf(stderr, "LunaPulse: /data/LunaPulse is not a directory\n");
+        return;
+    }
+    lp_log_file = fopen("/data/LunaPulse/boot.log", "wb");
+    if (!lp_log_file) {
+        fprintf(stderr, "LunaPulse: cannot open /data/LunaPulse/boot.log: errno=%d\n",
+                errno);
+        return;
+    }
+    snprintf(lp_log_path, sizeof(lp_log_path), "/data/LunaPulse/boot.log");
+    lp_boot_log("process entered; boot.log opened");
+}
+
+/* SDL diagnostics share the early boot log and flush every line. */
 static void lp_log_init(void) {
     char *directory = NULL;
     int written;
 
-    /* Try the easy-to-find PS4 data location first. If this title sandbox
-       cannot write there, fall back to SDL's per-title writable directory. */
-    snprintf(lp_log_path, sizeof(lp_log_path), "/data/LunaPulse.log");
-    lp_log_file = fopen(lp_log_path, "ab");
+    if (lp_log_file) {
+        SDL_LogSetOutputFunction(lp_log_output, lp_log_file);
+        SDL_Log("============================================================");
+        SDL_Log("LunaPulse diagnostic session started");
+        SDL_Log("Log file: %s", lp_log_path);
+        SDL_Log("Build: %s %s", __DATE__, __TIME__);
+        return;
+    }
+
+    /* If the PS4 data mount is unavailable, use SDL's writable preference
+       directory for post-SDL diagnostics. */
     if (!lp_log_file) {
         directory = SDL_GetPrefPath("LunaPulse", "LunaPulse");
         if (directory) {
             written = snprintf(lp_log_path, sizeof(lp_log_path),
-                               "%sLunaPulse.log", directory);
+                               "%sboot.log", directory);
             SDL_free(directory);
             if (written <= 0 || (size_t)written >= sizeof(lp_log_path)) {
                 lp_log_path[0] = '\\0';
             } else {
-                lp_log_file = fopen(lp_log_path, "ab");
+                lp_log_file = fopen(lp_log_path, "wb");
             }
         }
     }
     if (!lp_log_file) {
-        snprintf(lp_log_path, sizeof(lp_log_path), "LOG FILE OPEN FAILED");
-        SDL_Log("LunaPulse: could not open /data/LunaPulse.log or SDL preference path: %s",
-                SDL_GetError());
+        lp_log_path[0] = '\0';
+        SDL_Log("LunaPulse: boot log unavailable; continuing without file logging");
         return;
     }
     SDL_LogSetOutputFunction(lp_log_output, lp_log_file);
@@ -354,8 +401,7 @@ static void lp_log_shutdown(void) {
     if (!lp_log_file) return;
     SDL_Log("LunaPulse diagnostic session ended normally");
     SDL_LogSetOutputFunction(NULL, NULL);
-    fclose(lp_log_file);
-    lp_log_file = NULL;
+    lp_boot_log_close();
 }
 
 static void fill(SDL_Renderer *renderer, int x, int y, int w, int h,
@@ -622,6 +668,8 @@ static int anilist_worker(void *unused) {
     memset(parsed, 0, sizeof(parsed));
     memset(parsed_season, 0, sizeof(parsed_season));
     memset(parsed_schedule, 0, sizeof(parsed_schedule));
+    /* This worker owns only bounded network/JSON buffers and cover bytes.
+       Texture decoding and all renderer calls stay on the main thread. */
     SDL_Log("AniList worker: started");
     result = anilist_fetch_catalog(response, sizeof(response), &response_size);
     if (result == 0)
@@ -1863,32 +1911,70 @@ static int stick_axis(uint8_t value) {
     return 0;
 }
 
+static int user_service_already_initialized(int result) {
+    if (result == ORBIS_USER_SERVICE_ERROR_ALREADY_INITIALIZED) return 1;
+#ifdef SCE_USER_SERVICE_ERROR_ALREADY_INITIALIZED
+    if (result == SCE_USER_SERVICE_ERROR_ALREADY_INITIALIZED) return 1;
+#endif
+    return 0;
+}
+
+static int pad_already_initialized(int result) {
+#ifdef SCE_PAD_ERROR_ALREADY_INITIALIZED
+    return result == SCE_PAD_ERROR_ALREADY_INITIALIZED;
+#elif defined(ORBIS_PAD_ERROR_ALREADY_INITIALIZED)
+    return result == ORBIS_PAD_ERROR_ALREADY_INITIALIZED;
+#else
+    (void)result;
+    return 0;
+#endif
+}
+
 static void initialize_dualshock4(void) {
     int32_t userId = ORBIS_USER_SERVICE_USER_ID_INVALID;
+    int result;
 
     /* Controller support is optional: keep keyboard navigation available if
        the user service or controller cannot be opened. */
-    if (sceUserServiceInitialize(NULL) < 0) {
-        SDL_Log("LunaPulse: user service unavailable; using keyboard input");
+    lp_boot_log("calling sceUserServiceInitialize");
+    result = sceUserServiceInitialize(NULL);
+    if (result < 0 && !user_service_already_initialized(result)) {
+        lp_boot_log("UserService init failed; controller disabled");
+        SDL_Log("LunaPulse: user service init failed (%d); using SDL events",
+                result);
         return;
     }
-    if (scePadInit() < 0) {
-        SDL_Log("LunaPulse: DualShock 4 service unavailable; using keyboard input");
+    lp_boot_log("UserService ready or already initialized");
+    lp_boot_log("calling scePadInit");
+    result = scePadInit();
+    if (result < 0 && !pad_already_initialized(result)) {
+        lp_boot_log("Pad init failed; controller disabled");
+        SDL_Log("LunaPulse: pad init failed (%d); using SDL events", result);
         return;
     }
-    if (sceUserServiceGetInitialUser(&userId) < 0 || userId < 0) {
-        SDL_Log("LunaPulse: no active PS4 user; using keyboard input");
+    lp_boot_log("Pad ready or already initialized");
+    lp_boot_log("calling sceUserServiceGetInitialUser");
+    result = sceUserServiceGetInitialUser(&userId);
+    if (result < 0 || userId < 0 ||
+        userId == ORBIS_USER_SERVICE_USER_ID_INVALID) {
+        lp_boot_log("initial user lookup failed; controller disabled");
+        SDL_Log("LunaPulse: initial user lookup failed (%d, user=%d); using SDL events",
+                result, userId);
         return;
     }
 
     pad_user_id = userId;
+    lp_boot_log("calling scePadOpen for verified active user");
     pad_handle = scePadOpen(userId, 0, 0, NULL);
     pad_retry_at = SDL_GetTicks() + 2000;
     if (pad_handle < 0) {
-        SDL_Log("LunaPulse: no DualShock 4 found; using keyboard input");
+        lp_boot_log("scePadOpen failed; SDL events remain active");
+        SDL_Log("LunaPulse: scePadOpen failed (%d); using SDL events",
+                pad_handle);
         pad_handle = -1;
         return;
     }
+    lp_boot_log("DualShock 4 opened");
     SDL_Log("LunaPulse: DualShock 4 connected");
 }
 
@@ -2340,68 +2426,98 @@ int main(int argc, char **argv) {
     (void)argc;
     (void)argv;
 
+    lp_boot_log_init();
+    lp_boot_log("config directory and boot logger initialized");
+
     /* Keep startup deliberately minimal while diagnosing PS4 launch freezes.
        Do not initialize SDL game-controller or audio subsystems here. */
+    lp_boot_log("setting SDL render hint");
     SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
+    lp_boot_log("calling SDL_Init(SDL_INIT_VIDEO)");
     SDL_Log("LunaPulse: entering SDL_Init");
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+        lp_boot_log("FAIL: SDL_Init(SDL_INIT_VIDEO)");
         SDL_Log("LunaPulse: SDL video initialization failed: %s", SDL_GetError());
+        SDL_Quit();
+        lp_boot_log_close();
         return 1;
     }
+    lp_boot_log("SDL video initialized");
 
     lp_log_init();
     SDL_Log("Startup stage: SDL video initialized");
 
     /* Match the OpenOrbis SDL2 sample: use a window surface rather than
        relying on fullscreen renderer presentation behavior. */
+    lp_boot_log("calling SDL_CreateWindow");
     SDL_Log("Startup stage: creating window");
     SDL_Window *window = SDL_CreateWindow(
         "LunaPulse", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
         SCREEN_W, SCREEN_H, 0
     );
     if (!window) {
+        lp_boot_log("FAIL: SDL_CreateWindow");
         SDL_Log("LunaPulse: window creation failed: %s", SDL_GetError());
+        lp_log_shutdown();
         SDL_Quit();
         return 2;
     }
+    lp_boot_log("SDL window created");
 
     SDL_Log("Startup stage: window created");
     /* This is the surface-renderer sequence used by OpenOrbis' own SDL2
        sample: SDL_GetWindowSurface + SDL_CreateSoftwareRenderer. */
+    lp_boot_log("calling SDL_GetWindowSurface");
     SDL_Surface *window_surface = SDL_GetWindowSurface(window);
     if (!window_surface) {
+        lp_boot_log("FAIL: SDL_GetWindowSurface");
         SDL_Log("LunaPulse: window surface unavailable: %s", SDL_GetError());
         SDL_DestroyWindow(window);
+        lp_log_shutdown();
         SDL_Quit();
         return 3;
     }
+    lp_boot_log("window surface acquired");
 
+    lp_boot_log("calling SDL_CreateSoftwareRenderer");
     SDL_Renderer *renderer = SDL_CreateSoftwareRenderer(window_surface);
     if (!renderer) {
+        lp_boot_log("FAIL: SDL_CreateSoftwareRenderer");
         SDL_Log("LunaPulse: software surface renderer creation failed: %s", SDL_GetError());
         SDL_DestroyWindow(window);
+        lp_log_shutdown();
         SDL_Quit();
         return 4;
     }
+    lp_boot_log("software renderer created");
 
     SDL_Log("Startup stage: software renderer created");
     /* A missing font or artwork decoder must not prevent the native UI from
        starting; catalog networking is launched on the owned worker below. */
+    lp_boot_log("initializing native font atlas");
     if (lp_font_init(renderer) != 0)
         SDL_Log("LunaPulse: Inter font unavailable; text rendering disabled");
     else
         SDL_Log("Startup stage: Inter font initialized");
+    lp_boot_log("font initialization returned");
+    lp_boot_log("loading local watchlist");
     load_watchlist();
     SDL_Log("Startup stage: watchlist loaded");
+    lp_boot_log("loading local JSON settings");
     load_config();
+    lp_boot_log("scanning local video directories");
     scan_local_videos();
     SDL_Log("Startup stage: local settings and video scan complete");
+    lp_boot_log("creating AniList mutex");
     anilist_mutex = SDL_CreateMutex();
     if (!anilist_mutex)
         SDL_Log("LunaPulse: AniList mutex unavailable: %s", SDL_GetError());
 
+    lp_boot_log("initializing optional DualShock 4 input");
     initialize_dualshock4();
+    lp_boot_log("starting optional AniList worker");
     request_anilist_refresh();
+    lp_boot_log("entering render/input loop");
     SDL_Log("Startup stage: entering main loop");
     {
         Uint32 last_heartbeat = SDL_GetTicks();
@@ -2426,6 +2542,7 @@ int main(int argc, char **argv) {
                 draw_ui(renderer);
                 /* OpenOrbis SDL2 sample presents surface-renderer output this way. */
                 if (SDL_UpdateWindowSurface(window) != 0) {
+                    lp_boot_log("FAIL: SDL_UpdateWindowSurface");
                     SDL_Log("LunaPulse: window surface update failed: %s", SDL_GetError());
                     running = 0;
                 }
@@ -2443,6 +2560,7 @@ int main(int argc, char **argv) {
         }
     }
     SDL_Log("Main loop exited; beginning shutdown");
+    lp_boot_log("main loop exited; joining worker and releasing resources");
 
     if (pad_handle >= 0)
         scePadClose(pad_handle);
@@ -2465,6 +2583,7 @@ int main(int argc, char **argv) {
     lp_font_shutdown();
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
+    lp_boot_log("shutdown complete");
     lp_log_shutdown();
     SDL_Quit();
     return 0;
