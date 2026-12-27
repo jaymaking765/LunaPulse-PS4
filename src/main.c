@@ -136,6 +136,7 @@ static void apply_theme_colors(void);
 static void clear_panel_cache(void);
 static void clear_cover_cache(void);
 static void request_anilist_refresh(void);
+static int copy_selected_media(AnilistMedia *out, size_t *cover_slot);
 void lp_boot_log(const char *step);
 static void lp_boot_log_close(void);
 static int render_copy_clipped(SDL_Renderer *renderer, SDL_Texture *texture,
