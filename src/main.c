@@ -1491,32 +1491,68 @@ static void move_manifest_focus(int direction, int vertical) {
 
 
 static void draw_profile_picker(SDL_Renderer *renderer) {
-    static const int card_x[] = {270, 710, 1150};
+    static const int card_x[] = {300, 780, 1260};
+    static const Uint8 avatar_colors[3][3] = {
+        {0, 168, 255}, {139, 92, 246}, {35, 43, 56}
+    };
+
     fill(renderer, 0, 0, SCREEN_W, SCREEN_H, background_r, background_g, background_b);
-    draw_text_px(renderer, 64, 88, "Choose your profile", 38, 242, 246, 252);
-    draw_text_px(renderer, 64, 154, "Profiles and activity stay local to this console.", 18, 150, 163, 180);
+
+    /* Quiet branded header and centered profile-selection hierarchy. */
+    draw_brand_mark(renderer, 884, 82);
+    draw_text_px(renderer, 930, 91, "LunaPulse", 22, 210, 220, 235);
+    draw_text_px(renderer, 0, 218, "Who's watching?", 42, 246, 248, 252);
+    draw_text_px(renderer, 0, 280, "Choose a profile to continue", 18, 145, 158, 178);
+
     for (int i = 0; i < 3; ++i) {
         int x = card_x[i];
-        draw_rounded_rect(renderer, x, 286, 360, 420, 20, 24, 33, 22);
-        if (selected_item == i)
-            draw_rounded_outline(renderer, x - 4, 282, 368, 428, accent_r, accent_g, accent_b, 24, 3);
-        draw_filled_circle(renderer, x + 180, 418, 72,
-                           i == 2 ? 0 : (Uint8)(35 + i * 18),
-                           i == 2 ? 168 : (Uint8)(75 + i * 20),
-                           i == 2 ? 255 : (Uint8)(110 + i * 25), 255);
-        draw_avatar_icon(renderer, x + 180, 418);
-        draw_text_px(renderer, x + 82, 548, profile_names[i], 24, 242, 246, 252);
-        draw_text_px(renderer, x + 54, 602,
-                     i == active_profile ? "CURRENT PROFILE" :
-                     (i == 2 ? "CREATE LOCAL PROFILE" : "SELECT PROFILE"),
-                     15, i == active_profile ? accent_r : 150,
-                     i == active_profile ? accent_g : 163,
-                     i == active_profile ? accent_b : 180);
-    }
-    draw_text_px(renderer, 64, 944, "UP / DOWN  SELECT       X  CONTINUE       O  BACK",
-                 15, 174, 185, 199);
-}
+        int focused = selected_item == i;
+        int center_x = x + 180;
+        int center_y = 488;
+        Uint8 red = avatar_colors[i][0];
+        Uint8 green = avatar_colors[i][1];
+        Uint8 blue = avatar_colors[i][2];
 
+        draw_rounded_rect(renderer, x, 354, 360, 380,
+                          focused ? 25 : 18,
+                          focused ? 31 : 24,
+                          focused ? 43 : 33, 255);
+        if (focused) {
+            draw_rounded_outline(renderer, x - 5, 349, 370, 390,
+                                 accent_r, accent_g, accent_b, 30, 3);
+            draw_rounded_outline(renderer, x - 10, 344, 380, 400,
+                                 accent_r, accent_g, accent_b, 10, 1);
+        }
+
+        /* Large circular avatars; the create tile uses a clear plus mark. */
+        draw_filled_circle(renderer, center_x, center_y, 82, red, green, blue, 255);
+        if (i == 2) {
+            draw_filled_circle(renderer, center_x, center_y, 70, 20, 27, 38, 255);
+            draw_rounded_rect(renderer, center_x - 5, center_y - 30, 10, 60,
+                              225, 235, 248, 255);
+            draw_rounded_rect(renderer, center_x - 30, center_y - 5, 60, 10,
+                              225, 235, 248, 255);
+        } else {
+            draw_avatar_icon(renderer, center_x, center_y);
+        }
+
+        draw_text_px(renderer, 0, 608, profile_names[i], 25,
+                     focused ? 250 : 220, focused ? 252 : 226,
+                     focused ? 255 : 237);
+        draw_text_px(renderer, 0, 654,
+                     i == 2 ? "CREATE PROFILE" :
+                     (i == active_profile ? "CURRENT PROFILE" : "SELECT PROFILE"),
+                     14, i == active_profile && i != 2 ? accent_r : 145,
+                     i == active_profile && i != 2 ? accent_g : 158,
+                     i == active_profile && i != 2 ? accent_b : 178);
+    }
+
+    draw_rounded_rect(renderer, 790, 826, 340, 58, 18, 24, 33, 255);
+    draw_rounded_outline(renderer, 790, 826, 340, 58, 54, 64, 80, 255, 1);
+    draw_text_px(renderer, 0, 846, "MANAGE PROFILES", 15, 194, 205, 220);
+    draw_text_px(renderer, 0, 966, "LEFT / RIGHT  SELECT       X  CONTINUE       O  BACK",
+                 15, 145, 158, 178);
+}
 
 static void draw_settings(SDL_Renderer *renderer) {
     static const char *labels[] = {
