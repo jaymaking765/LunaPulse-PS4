@@ -19,6 +19,12 @@
 #define LP_TEXT_CACHE_CAPACITY 384
 #define LP_TEXT_CACHE_TEXT_MAX 256
 
+/* All layout decisions are rounded once to the nearest physical pixel. */
+static int lp_pixel_round(float value)
+{
+    return value >= 0.0f ? (int)(value + 0.5f) : (int)(value - 0.5f);
+}
+
 typedef struct {
     SDL_Rect source;
     int width;
@@ -301,8 +307,8 @@ static int build_text_texture(SDL_Renderer *renderer, const char *text,
     while (*cursor) {
         unsigned char ch = *cursor++;
         if (ch < LP_FONT_FIRST || ch > LP_FONT_LAST) ch = '?';
-        int advance = (int)(font_glyphs[ch - LP_FONT_FIRST].advance *
-                            factor + 0.5f);
+        int advance = lp_pixel_round(
+            font_glyphs[ch - LP_FONT_FIRST].advance * factor);
         if (advance > LP_TEXT_TEXTURE_MAX_WIDTH - width) {
             width = LP_TEXT_TEXTURE_MAX_WIDTH;
             break;
@@ -310,7 +316,7 @@ static int build_text_texture(SDL_Renderer *renderer, const char *text,
         width += advance;
     }
     if (width < 1) width = 1;
-    height = (int)(font_line_height * factor + 0.5f);
+    height = lp_pixel_round(font_line_height * factor);
     if (height < 1) height = 1;
     if (height > LP_TEXT_TEXTURE_MAX_HEIGHT)
         height = LP_TEXT_TEXTURE_MAX_HEIGHT;
@@ -331,18 +337,18 @@ static int build_text_texture(SDL_Renderer *renderer, const char *text,
             if (x >= width) break;
             glyph = &font_glyphs[ch - LP_FONT_FIRST];
             if (glyph->width > 0 && glyph->height > 0) {
-                destination.x = x + (int)((float)glyph->x_offset * factor);
-                destination.y = (int)((font_ascent +
-                                       (float)glyph->y_offset) * factor);
-                destination.w = (int)((float)glyph->width * factor + 0.5f);
-                destination.h = (int)((float)glyph->height * factor + 0.5f);
+                destination.x = x + lp_pixel_round((float)glyph->x_offset * factor);
+                destination.y = lp_pixel_round((font_ascent +
+                                                (float)glyph->y_offset) * factor);
+                destination.w = lp_pixel_round((float)glyph->width * factor);
+                destination.h = lp_pixel_round((float)glyph->height * factor);
                 if (SDL_BlitScaled(font_atlas_surface, &glyph->source,
                                    surface, &destination) != 0) {
                     SDL_FreeSurface(surface);
                     return -1;
                 }
             }
-            x += (int)(glyph->advance * factor + 0.5f);
+            x += lp_pixel_round(glyph->advance * factor);
         }
     }
 
@@ -429,11 +435,11 @@ int lp_font_draw(SDL_Renderer *renderer, int x, int y, const char *text,
         if (ch < LP_FONT_FIRST || ch > LP_FONT_LAST) ch = '?';
         glyph = &font_glyphs[ch - LP_FONT_FIRST];
         if (glyph->width > 0 && glyph->height > 0) {
-            destination.x = x + (int)((float)glyph->x_offset * factor);
-            destination.y = y + (int)((font_ascent +
-                                        (float)glyph->y_offset) * factor);
-            destination.w = (int)((float)glyph->width * factor + 0.5f);
-            destination.h = (int)((float)glyph->height * factor + 0.5f);
+            destination.x = x + lp_pixel_round((float)glyph->x_offset * factor);
+            destination.y = y + lp_pixel_round((font_ascent +
+                                                (float)glyph->y_offset) * factor);
+            destination.w = lp_pixel_round((float)glyph->width * factor);
+            destination.h = lp_pixel_round((float)glyph->height * factor);
             (void)render_copy_clipped(renderer, font_atlas, &glyph->source,
                                       &destination, output_width,
                                       output_height);
