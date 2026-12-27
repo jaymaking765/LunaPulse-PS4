@@ -46,6 +46,40 @@ typedef struct {
 
 static LpTextTexture text_cache[LP_TEXT_CACHE_CAPACITY];
 
+static size_t lp_ascii_text(const char *input, char *output, size_t capacity)
+{
+    size_t used = 0;
+    const unsigned char *p = (const unsigned char *)input;
+    while (*p && used + 1 < capacity) {
+        if (*p < 0x80) {
+            output[used++] = (char)*p++;
+            continue;
+        }
+        if (p[0] == 0xE2 && p[1] == 0x98 && p[2] == 0x85) {
+            output[used++] = '*'; p += 3; continue; /* star */
+        }
+        if (p[0] == 0xE2 && p[1] == 0x99 && (p[2] == 0xA5 || p[2] == 0xA1)) {
+            if (used + 2 >= capacity) break;
+            output[used++] = '<'; output[used++] = '3'; p += 3; continue;
+        }
+        if (p[0] == 0xE2 && p[1] == 0x80 && p[2] == 0xA2) {
+            output[used++] = '|'; p += 3; continue;
+        }
+        if (p[0] == 0xE2 && p[1] == 0x80 && p[2] == 0x94) {
+            output[used++] = '-'; p += 3; continue;
+        }
+        /* Skip the remainder of an unsupported UTF-8 sequence instead of
+           feeding continuation bytes to the 7-bit glyph atlas. */
+        if ((*p & 0xE0) == 0xC0) p += 2;
+        else if ((*p & 0xF0) == 0xE0) p += 3;
+        else if ((*p & 0xF8) == 0xF0) p += 4;
+        else ++p;
+        if (used + 1 < capacity) output[used++] = ' ';
+    }
+    output[used] = '\0';
+    return used;
+}
+
 static int render_copy_clipped(SDL_Renderer *renderer, SDL_Texture *texture,
                                const SDL_Rect *source,
                                const SDL_Rect *destination,
@@ -325,7 +359,10 @@ int lp_font_draw(SDL_Renderer *renderer, int x, int y, const char *text,
 {
     float factor;
     size_t text_length;
+    char ascii_text[LP_TEXT_CACHE_TEXT_MAX];
     if (!font_atlas || !renderer || !text || pixel_size <= 0) return -1;
+    lp_ascii_text(text, ascii_text, sizeof(ascii_text));
+    text = ascii_text;
 
     text_length = strlen(text);
     if (renderer == font_renderer && text_length < LP_TEXT_CACHE_TEXT_MAX) {
