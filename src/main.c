@@ -1070,7 +1070,8 @@ static void draw_rounded_outline(SDL_Renderer *r, int x, int y, int w, int h,
     for (int corner = 0; corner < 4; ++corner) {
         int cx = x + (corner == 0 || corner == 3 ? radius : w - radius - 1);
         int cy = y + (corner < 2 ? radius : h - radius - 1);
-        int start = corner * 90;
+        static const int arc_start[4] = {180, 270, 0, 90};
+        int start = arc_start[corner];
         for (int a = 0; a <= 90; a += 3) {
             float angle = (float)(start + a) * 3.14159265f / 180.0f;
             int px = cx + (int)lroundf((float)radius * cosf(angle));
@@ -1656,13 +1657,13 @@ static void draw_ui(SDL_Renderer *renderer) {
                      home_season_ready ? "Popular seasonal anime" : "Season catalog loading",
                      18, 241, 244, 249);
 
-        draw_text_px(renderer, 64, 692, "Trending Now", 25, 244, 247, 252);
-        draw_text_px(renderer, 260, 699,
+        draw_text_px(renderer, 64, 654, "Trending Now", 25, 244, 247, 252);
+        draw_text_px(renderer, 260, 661,
                      home_catalog_loading ? "UPDATING LIVE CATALOG" : "HAND-PICKED FROM ANILIST",
                      14, 125, 141, 161);
         for (int i = 0; i < 8; ++i) {
             int x = 64 + i * 228;
-            poster_card(renderer, x, 738, 190, 275, i, (size_t)i,
+            poster_card(renderer, x, 690, 190, 275, i, (size_t)i,
                         content_focus && selected_item == i,
                         home_catalog_ready ? "Anime title" : "Loading title");
         }
@@ -1687,14 +1688,19 @@ static void draw_ui(SDL_Renderer *renderer) {
         if (!anilist_mutex) {
             draw_text_px(renderer, 64, 366, "Catalog is unavailable", 18, 205, 174, 174);
         } else {
+            size_t browse_count = 0;
+            int browse_loading = 0;
             SDL_LockMutex(anilist_mutex);
-            if (anilist_count == 0) {
+            browse_count = anilist_count;
+            browse_loading = anilist_loading;
+            SDL_UnlockMutex(anilist_mutex);
+            if (browse_count == 0) {
                 draw_text_px(renderer, 64, 366,
-                             anilist_loading ? "Loading your anime catalog..." :
+                             browse_loading ? "Loading your anime catalog..." :
                              "No titles yet. Press Triangle to refresh.",
                              18, 174, 185, 199);
             } else {
-                for (size_t i = 0; i < anilist_count && i < 12; ++i) {
+                for (size_t i = 0; i < browse_count && i < 12; ++i) {
                     int x = 64 + (int)(i % 6) * 300;
                     int y = 330 + (int)(i / 6) * 338;
                     poster_card(renderer, x, y, 190, 275, (int)i, i,
@@ -1702,7 +1708,6 @@ static void draw_ui(SDL_Renderer *renderer) {
                                 "Anime title");
                 }
             }
-            SDL_UnlockMutex(anilist_mutex);
         }
     } else if (selected_nav == 2) {
         draw_text_px(renderer, 64, 126, "Schedule", 38, 244, 247, 252);
