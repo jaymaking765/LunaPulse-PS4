@@ -14,6 +14,8 @@
 #define LP_FONT_LAST 126
 #define LP_FONT_COUNT (LP_FONT_LAST - LP_FONT_FIRST + 1)
 #define LP_FONT_FILE_MAX (4u * 1024u * 1024u)
+#define LP_TEXT_TEXTURE_MAX_WIDTH 2048
+#define LP_TEXT_TEXTURE_MAX_HEIGHT 256
 #define LP_TEXT_CACHE_CAPACITY 384
 #define LP_TEXT_CACHE_TEXT_MAX 256
 
@@ -43,6 +45,65 @@ typedef struct {
 } LpTextTexture;
 
 static LpTextTexture text_cache[LP_TEXT_CACHE_CAPACITY];
+
+static int render_copy_clipped(SDL_Renderer *renderer, SDL_Texture *texture,
+                               const SDL_Rect *source,
+                               const SDL_Rect *destination,
+                               int output_width, int output_height)
+{
+    SDL_Rect original, clipped, source_rect;
+    int texture_width, texture_height;
+
+    if (!renderer || !texture || !destination ||
+        destination->w <= 0 || destination->h <= 0 ||
+        output_width <= 0 || output_height <= 0)
+        return -1;
+    if (SDL_QueryTexture(texture, NULL, NULL,
+                         &texture_width, &texture_height) != 0 ||
+        texture_width <= 0 || texture_height <= 0)
+        return -1;
+
+    original = *destination;
+    clipped = original;
+    if (clipped.x < 0) {
+        clipped.w += clipped.x;
+        clipped.x = 0;
+    }
+    if (clipped.y < 0) {
+        clipped.h += clipped.y;
+        clipped.y = 0;
+    }
+    if (clipped.x >= output_width || clipped.y >= output_height) return 0;
+    if (clipped.x + clipped.w > output_width)
+        clipped.w = output_width - clipped.x;
+    if (clipped.y + clipped.h > output_height)
+        clipped.h = output_height - clipped.y;
+    if (clipped.w <= 0 || clipped.h <= 0) return 0;
+
+    source_rect = source ? *source
+                         : (SDL_Rect){0, 0, texture_width, texture_height};
+    if (source_rect.x < 0 || source_rect.y < 0 ||
+        source_rect.w <= 0 || source_rect.h <= 0 ||
+        source_rect.x + source_rect.w > texture_width ||
+        source_rect.y + source_rect.h > texture_height)
+        return -1;
+    {
+        int left = clipped.x - original.x;
+        int top = clipped.y - original.y;
+        int right = original.x + original.w - clipped.x - clipped.w;
+        int bottom = original.y + original.h - clipped.y - clipped.h;
+        int source_left = (int)((double)left * source_rect.w / original.w);
+        int source_top = (int)((double)top * source_rect.h / original.h);
+        int source_right = (int)((double)right * source_rect.w / original.w);
+        int source_bottom = (int)((double)bottom * source_rect.h / original.h);
+        source_rect.x += source_left;
+        source_rect.y += source_top;
+        source_rect.w -= source_left + source_right;
+        source_rect.h -= source_top + source_bottom;
+    }
+    if (source_rect.w <= 0 || source_rect.h <= 0) return 0;
+    return SDL_RenderCopy(renderer, texture, &source_rect, &clipped);
+}
 
 static int load_font_bytes(unsigned char **bytes_out, size_t *size_out)
 {
@@ -201,11 +262,19 @@ static int build_text_texture(SDL_Renderer *renderer, const char *text,
     while (*cursor) {
         unsigned char ch = *cursor++;
         if (ch < LP_FONT_FIRST || ch > LP_FONT_LAST) ch = '?';
-        width += (int)(font_glyphs[ch - LP_FONT_FIRST].advance * factor + 0.5f);
+        int advance = (int)(font_glyphs[ch - LP_FONT_FIRST].advance *
+                            factor + 0.5f);
+        if (advance > LP_TEXT_TEXTURE_MAX_WIDTH - width) {
+            width = LP_TEXT_TEXTURE_MAX_WIDTH;
+            break;
+        }
+        width += advance;
     }
     if (width < 1) width = 1;
     height = (int)(font_line_height * factor + 0.5f);
     if (height < 1) height = 1;
+    if (height > LP_TEXT_TEXTURE_MAX_HEIGHT)
+        height = LP_TEXT_TEXTURE_MAX_HEIGHT;
 
     surface = SDL_CreateRGBSurfaceWithFormat(0, width, height, 32,
                                               SDL_PIXELFORMAT_RGBA32);
@@ -220,6 +289,7 @@ static int build_text_texture(SDL_Renderer *renderer, const char *text,
             LpGlyph *glyph;
             SDL_Rect destination;
             if (ch < LP_FONT_FIRST || ch > LP_FONT_LAST) ch = '?';
+            if (x >= width) break;
             glyph = &font_glyphs[ch - LP_FONT_FIRST];
             if (glyph->width > 0 && glyph->height > 0) {
                 destination.x = x + (int)((float)glyph->x_offset * factor);
@@ -262,6 +332,11 @@ int lp_font_draw(SDL_Renderer *renderer, int x, int y, const char *text,
         LpTextTexture *entry = NULL;
         LpTextTexture *oldest = &text_cache[0];
         SDL_Rect destination;
+        int output_width = 0, output_height = 0;
+        if (SDL_GetRendererOutputSize(renderer, &output_width,
+                                      &output_height) != 0 ||
+            output_width <= 0 || output_height <= 0)
+            return -1;
 
         for (size_t i = 0; i < LP_TEXT_CACHE_CAPACITY; ++i) {
             if (text_cache[i].texture &&
@@ -292,10 +367,17 @@ int lp_font_draw(SDL_Renderer *renderer, int x, int y, const char *text,
         if (SDL_QueryTexture(entry->texture, NULL, NULL,
                              &destination.w, &destination.h) != 0)
             return -1;
-        return SDL_RenderCopy(renderer, entry->texture, NULL, &destination);
+        return render_copy_clipped(renderer, entry->texture, NULL,
+                                   &destination, output_width, output_height);
     }
 
     factor = (float)pixel_size / LP_FONT_BASE_PX;
+    {
+        int output_width = 0, output_height = 0;
+        if (SDL_GetRendererOutputSize(renderer, &output_width,
+                                      &output_height) != 0 ||
+            output_width <= 0 || output_height <= 0)
+            return -1;
     SDL_SetTextureColorMod(font_atlas, red, green, blue);
 
     while (*text) {
@@ -310,9 +392,12 @@ int lp_font_draw(SDL_Renderer *renderer, int x, int y, const char *text,
                                         (float)glyph->y_offset) * factor);
             destination.w = (int)((float)glyph->width * factor + 0.5f);
             destination.h = (int)((float)glyph->height * factor + 0.5f);
-            SDL_RenderCopy(renderer, font_atlas, &glyph->source, &destination);
+            (void)render_copy_clipped(renderer, font_atlas, &glyph->source,
+                                      &destination, output_width,
+                                      output_height);
         }
         x += (int)(glyph->advance * factor + 0.5f);
+    }
     }
     return 0;
 }
