@@ -1560,37 +1560,84 @@ static void draw_settings(SDL_Renderer *renderer) {
         "Episode notifications", "AniList metadata", "Accent color", "Background theme",
         "Custom manifest URL", "Clear cached artwork", "Show FPS counter"
     };
+    static const char *categories[] = {
+        "ACCOUNT & PROFILE", "APPEARANCE", "LAYOUT & DISCOVERY",
+        "PLAYBACK & UP NEXT", "PLAYER INTERFACE", "AUDIO & SUBTITLES"
+    };
+    static const char *descriptions[] = {
+        "Profile and metadata preferences",
+        "Accent and background appearance",
+        "Artwork and catalog sources",
+        "Episode behavior and alerts",
+        "Playback display preferences",
+        "Language and subtitle preferences"
+    };
     const int values[] = {autoplay_enabled, skip_intro_enabled, hdr_enabled,
         notifications_enabled, anilist_enabled, 0, 0, 0, 0, show_fps_counter};
+    int active_category = settings_focus <= 2 ? 3 :
+                          settings_focus <= 4 ? 0 :
+                          settings_focus <= 6 ? 1 : 2;
     fill(renderer, 0, 0, SCREEN_W, SCREEN_H, background_r, background_g, background_b);
-    draw_text_px(renderer, 64, 72, "Settings", 38, 242, 246, 252);
-    draw_text_px(renderer, 64, 136, "Personalize colors and playback preferences.", 18, 150, 163, 180);
-    draw_rounded_rect(renderer, 64, 202, 1792, 730, 20, 24, 33, 22);
-    draw_text_px(renderer, 112, 244, "PREFERENCES", 16, accent_r, accent_g, accent_b);
-    draw_text_px(renderer, 112, 290, "UP / DOWN selects; LEFT / RIGHT changes; X confirms.", 17, 174, 185, 199);
-    for (int i = 0; i < 10; ++i) {
-        int y = 330 + i * 54;
-        if (i == settings_focus) {
-            draw_rounded_rect(renderer, 96, y - 10, 1718, 48, 8, 29, 48, 18);
-            draw_rounded_outline(renderer, 96, y - 10, 1718, 48, accent_r, accent_g, accent_b, 18, 2);
+    draw_text_px(renderer, 64, 58, "Settings", 38, 242, 246, 252);
+    draw_text_px(renderer, 64, 112, "Make LunaPulse feel like yours.", 18, 150, 163, 180);
+
+    /* Two-column settings hub: category context on the left, live controls
+       on the right. The existing ten controls and their input indices remain
+       unchanged so controller behavior and saved preferences stay compatible. */
+    draw_rounded_rect(renderer, 64, 174, 520, 744, 18, 20, 27, 255);
+    draw_text_px(renderer, 100, 210, "PREFERENCES", 15, accent_r, accent_g, accent_b);
+    for (int i = 0; i < 6; ++i) {
+        int y = 264 + i * 94;
+        int selected = i == active_category;
+        if (selected) {
+            draw_rounded_rect(renderer, 88, y - 14, 472, 76, 12, 29, 48, 255);
+            draw_rounded_outline(renderer, 88, y - 14, 472, 76,
+                                 accent_r, accent_g, accent_b, 220, 2);
         }
-        draw_text_px(renderer, 132, y, labels[i], 17, 230, 235, 243);
+        draw_text_px(renderer, 116, y, categories[i], 15,
+                     selected ? 245 : 174, selected ? 248 : 185,
+                     selected ? 255 : 199);
+        draw_text_px(renderer, 116, y + 27, descriptions[i], 13, 132, 148, 166);
+    }
+
+    draw_rounded_rect(renderer, 610, 174, 1246, 744, 18, 20, 27, 255);
+    draw_text_px(renderer, 654, 210, categories[active_category], 16,
+                 accent_r, accent_g, accent_b);
+    draw_text_px(renderer, 654, 246,
+                 "UP / DOWN selects   LEFT / RIGHT changes   X confirms",
+                 14, 145, 158, 178);
+    for (int i = 0; i < 10; ++i) {
+        int y = 300 + i * 53;
+        if (i == settings_focus) {
+            draw_rounded_rect(renderer, 638, y - 9, 1188, 46, 9, 29, 48, 255);
+            draw_rounded_outline(renderer, 638, y - 9, 1188, 46,
+                                 accent_r, accent_g, accent_b, 210, 2);
+        }
+        draw_text_px(renderer, 670, y, labels[i], 16, 230, 235, 243);
         if (i < 5 || i == 9) {
-            draw_pill(renderer, 1450, y - 7, 92, 32, values[i] ? 0 : 40, values[i] ? 91 : 48, values[i] ? 128 : 60);
-            draw_text_px(renderer, 1473, y + 1, values[i] ? "ON" : "OFF", 14,
-                         values[i] ? 242 : 174, values[i] ? 249 : 185, values[i] ? 255 : 199);
+            draw_pill(renderer, 1640, y - 7, 92, 30,
+                      values[i] ? 0 : 40, values[i] ? 91 : 48,
+                      values[i] ? 128 : 60);
+            draw_text_px(renderer, 1663, y + 1, values[i] ? "ON" : "OFF", 13,
+                         values[i] ? 242 : 174, values[i] ? 249 : 185,
+                         values[i] ? 255 : 199);
         } else if (i == 5) {
-            draw_text_px(renderer, 1350, y, accent_color_names[accent_color_index], 16, accent_r, accent_g, accent_b);
+            draw_text_px(renderer, 1430, y, accent_color_names[accent_color_index],
+                         15, accent_r, accent_g, accent_b);
         } else if (i == 6) {
-            draw_text_px(renderer, 1350, y, background_theme_names[background_theme_index], 16, 220, 228, 239);
+            draw_text_px(renderer, 1430, y, background_theme_names[background_theme_index],
+                         15, 220, 228, 239);
         } else if (i == 7) {
-            draw_text_px(renderer, 620, y, manifest_url, 15, 170, 183, 199);
-            draw_text_px(renderer, 1460, y, manifest_editing ? "EDITING" : "EDIT", 15, accent_r, accent_g, accent_b);
+            draw_text_px(renderer, 1000, y, manifest_url, 13, 170, 183, 199);
+            draw_text_px(renderer, 1690, y, manifest_editing ? "EDITING" : "EDIT",
+                         13, accent_r, accent_g, accent_b);
         } else if (i == 8) {
-            draw_text_px(renderer, 1460, y, "CLEAR", 15, accent_r, accent_g, accent_b);
+            draw_text_px(renderer, 1690, y, "CLEAR", 13, accent_r, accent_g, accent_b);
         }
     }
-    draw_text_px(renderer, 112, 872, "Config: /data/LunaPulse/config.json     O  BACK", 15, 132, 148, 166);
+    draw_text_px(renderer, 100, 874, "Saved on this PS4", 14, 132, 148, 166);
+    draw_text_px(renderer, 654, 874, "Config: /data/LunaPulse/config.json     O  BACK",
+                 14, 132, 148, 166);
     if (manifest_editing) {
         draw_rounded_rect(renderer, 880, 315, 850, 530, background_r, background_g, background_b, 22);
         draw_text_px(renderer, 920, 342, "ON-SCREEN URL KEYBOARD", 17, accent_r, accent_g, accent_b);
