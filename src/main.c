@@ -2208,10 +2208,24 @@ static void draw_ui(SDL_Renderer *renderer) {
             char metadata[256];
             char tags[256];
             const char *format = detail_media.format[0] ? detail_media.format : "ANIME";
-            snprintf(metadata, sizeof(metadata),
-                     "%s  |  %d EPISODES  |  SCORE %d/100  |  %d",
-                     format, detail_media.episodes > 0 ? detail_media.episodes : 12,
-                     detail_media.average_score, detail_media.season_year);
+            int episode_total = detail_media_episode_count(&detail_media);
+            if (detail_media.episodes > 0) {
+                snprintf(metadata, sizeof(metadata),
+                         "%s  |  %d EPISODES  |  SCORE %d/100  |  %d",
+                         format, episode_total, detail_media.average_score,
+                         detail_media.season_year);
+            } else if (detail_media.next_airing_episode > 1) {
+                snprintf(metadata, sizeof(metadata),
+                         "%s  |  %d+ EPISODES  |  NEXT EP. %d  |  SCORE %d/100",
+                         format, episode_total,
+                         detail_media.next_airing_episode,
+                         detail_media.average_score);
+            } else {
+                snprintf(metadata, sizeof(metadata),
+                         "%s  |  EPISODES TBD  |  SCORE %d/100  |  %d",
+                         format, detail_media.average_score,
+                         detail_media.season_year);
+            }
             draw_text_px(renderer, 602, 276, metadata, 16, 190, 201, 216);
             snprintf(tags, sizeof(tags), "%.240s", detail_media.genres);
             draw_text_px(renderer, 602, 312, tags[0] ? tags : "GENRES NOT AVAILABLE",
@@ -2234,8 +2248,8 @@ static void draw_ui(SDL_Renderer *renderer) {
         draw_text_px(renderer, 600, 626, "SELECT AN EPISODE", 16,
                      accent_r, accent_g, accent_b);
         {
-            int episode_count = has_detail_media && detail_media.episodes > 0 ?
-                                detail_media.episodes : 12;
+            int episode_count = has_detail_media ?
+                                detail_media_episode_count(&detail_media) : 12;
             if (episode_count > 500) episode_count = 500;
             int page_count = (episode_count + 15) / 16;
             int first_episode = detail_episode_page * 16;
@@ -2409,13 +2423,27 @@ static void home_horizontal_focus(int direction) {
 
 /* Details uses a 4x4 page of episode tiles. Keep the selected episode as an
    absolute zero-based index so page changes never lose the real episode. */
-static int detail_episode_count(void) {
-    AnilistMedia media;
-    size_t slot = ANILIST_HERO_SLOT;
-    int count = copy_selected_media(&media, &slot) ? media.episodes : 12;
+/* AniList reports episodes as null for some currently-airing titles.
+   In that case, the next airing episode is the most reliable current total:
+   episode 12 airing next means 11 episodes are already available. */
+static int detail_media_episode_count(const AnilistMedia *media) {
+    int count = 0;
+    if (media) {
+        count = media->episodes;
+        if (count <= 0 && media->next_airing_episode > 1)
+            count = media->next_airing_episode - 1;
+    }
+    /* Keep the selector usable when AniList has no episode estimate at all. */
     if (count <= 0) count = 12;
     if (count > 500) count = 500;
     return count;
+}
+
+static int detail_episode_count(void) {
+    AnilistMedia media;
+    size_t slot = ANILIST_HERO_SLOT;
+    if (!copy_selected_media(&media, &slot)) return 12;
+    return detail_media_episode_count(&media);
 }
 
 static void detail_move_episode(int dx, int dy) {
