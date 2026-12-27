@@ -44,6 +44,9 @@ static int notifications_open = 0;
 static int community_tab = 0;
 static int community_votes[3] = {0, 0, 0};
 static int scene = 0;
+static int detail_episode_index = 0;
+static int detail_episode_page = 0;
+static int selected_episode_number = 1;
 static int player_paused = 1;
 static int player_position = 0;
 static int active_profile = 0;
@@ -1518,7 +1521,16 @@ static void draw_notifications(SDL_Renderer *renderer) {
 
 static void draw_player(SDL_Renderer *renderer) {
     fill(renderer, 0, 0, SCREEN_W, SCREEN_H, background_r, background_g, background_b);
-    draw_text_px(renderer, 64, 58, "LunaPulse Player", 34, 242, 246, 252);
+    {
+        AnilistMedia media;
+        size_t slot = ANILIST_HERO_SLOT;
+        char heading[192];
+        const char *title = copy_selected_media(&media, &slot) ?
+            (media.english[0] ? media.english : media.romaji) : "Selected anime";
+        snprintf(heading, sizeof(heading), "%.140s  |  EPISODE %d",
+                 title, selected_episode_number);
+        draw_text_px(renderer, 64, 58, heading, 30, 242, 246, 252);
+    }
     draw_rounded_rect(renderer, 64, 138, 1320, 754, 20, 24, 33, 22);
     draw_rounded_rect(renderer, 90, 164, 1268, 702, 4, 6, 9, 20);
     draw_rounded_outline(renderer, 90, 164, 1268, 702, 42, 50, 68, 20, 1);
@@ -1529,10 +1541,10 @@ static void draw_player(SDL_Renderer *renderer) {
         draw_text_px(renderer, 160, 656, local_videos[selected_video], 18, 240, 244, 251);
     draw_pill(renderer, 160, 700, 1128, 8, 42, 50, 68);
     draw_pill(renderer, 160, 700, 1128 * player_position / 100, 8, accent_r, accent_g, accent_b);
-    draw_text_px(renderer, 160, 730, "LOCAL VIDEO PLAYBACK IS NOT AVAILABLE IN THIS BUILD",
+    draw_text_px(renderer, 160, 730, "EPISODE STREAMING IS NOT AVAILABLE IN THIS BUILD",
                  18, 240, 244, 251);
     draw_text_px(renderer, 160, 770,
-                 "This screen is a local library and playback HUD preview.",
+                 "Episode selection is active; playback requires a video source.",
                  17, 174, 185, 199);
     draw_rounded_rect(renderer, 1420, 138, 436, 754, 20, 24, 33, 22);
     draw_text_px(renderer, 1460, 182, "LOCAL VIDEO LIBRARY", 17, accent_r, accent_g, accent_b);
@@ -2024,12 +2036,44 @@ static void draw_ui(SDL_Renderer *renderer) {
         }
 
         draw_text_px(renderer, 310, 626,
-                     selected_item_saved() ? "X  REMOVE FROM WATCHLIST" : "X  ADD TO WATCHLIST",
-                     17, 242, 246, 252);
-        if (selected_nav < 3)
-            draw_text_px(renderer, 310, 674,
-                         "TRIANGLE  OPEN LOCAL PLAYER HUD PREVIEW",
-                         16, accent_r, accent_g, accent_b);
+                     selected_item_saved() ? "SQUARE  REMOVE FROM WATCHLIST" : "SQUARE  ADD TO WATCHLIST",
+                     15, 242, 246, 252);
+        draw_text_px(renderer, 600, 626, "SELECT AN EPISODE", 16,
+                     accent_r, accent_g, accent_b);
+        {
+            int episode_count = has_detail_media && detail_media.episodes > 0 ?
+                                detail_media.episodes : 12;
+            int page_count = (episode_count + 15) / 16;
+            int first_episode = detail_episode_page * 16;
+            char page_label[48];
+            snprintf(page_label, sizeof(page_label), "PAGE %d / %d",
+                     detail_episode_page + 1, page_count);
+            draw_text_px(renderer, 1580, 626, page_label, 13, 166, 180, 198);
+            for (int tile = 0; tile < 16; ++tile) {
+                int episode = first_episode + tile + 1;
+                int x = 310 + (tile % 8) * 164;
+                int y = 670 + (tile / 8) * 72;
+                int active = (first_episode + tile) == detail_episode_index;
+                if (episode > episode_count) continue;
+                draw_rounded_rect(renderer, x, y, 150, 52,
+                                  active ? 25 : 20,
+                                  active ? 64 : 24,
+                                  active ? 91 : 33, 12);
+                if (active)
+                    draw_rounded_outline(renderer, x, y, 150, 52,
+                                         accent_r, accent_g, accent_b, 12, 3);
+                {
+                    char episode_label[32];
+                    snprintf(episode_label, sizeof(episode_label), "EPISODE %d", episode);
+                    draw_text_px(renderer, x + 22, y + 17, episode_label, 14,
+                                 active ? 255 : 220, active ? 255 : 228,
+                                 active ? 255 : 239);
+                }
+            }
+            draw_text_px(renderer, 310, 826,
+                         "D-PAD  SELECT     L1 / R1  CHANGE PAGE     X  OPEN EPISODE",
+                         13, 174, 185, 199);
+        }
         draw_text_px(renderer, 310, 868, "CIRCLE  BACK", 16, 166, 180, 198);
     }
 
@@ -2056,6 +2100,9 @@ static uint64_t ui_signature(void) {
     LP_HASH_VALUE(content_focus);
     LP_HASH_VALUE(selected_item);
     LP_HASH_VALUE(detail_open);
+    LP_HASH_VALUE(detail_episode_index);
+    LP_HASH_VALUE(detail_episode_page);
+    LP_HASH_VALUE(selected_episode_number);
     LP_HASH_VALUE(settings_open);
     LP_HASH_VALUE(settings_focus);
     LP_HASH_VALUE(notifications_open);
@@ -2166,6 +2213,44 @@ static void home_horizontal_focus(int direction) {
     if (selected_item >= count) selected_item = 0;
 }
 
+/* Details uses a 4x4 page of episode tiles. Keep the selected episode as an
+   absolute zero-based index so page changes never lose the real episode. */
+static int detail_episode_count(void) {
+    AnilistMedia media;
+    size_t slot = ANILIST_HERO_SLOT;
+    int count = copy_selected_media(&media, &slot) ? media.episodes : 12;
+    if (count <= 0) count = 12;
+    if (count > 500) count = 500;
+    return count;
+}
+
+static void detail_move_episode(int dx, int dy) {
+    int count = detail_episode_count();
+    int index = detail_episode_page * 16 +
+                (detail_episode_index % 16);
+    int column = index % 8;
+    int row = (index % 16) / 8;
+    if (dx < 0 && column > 0) --index;
+    else if (dx > 0 && column < 7 && index + 1 < count) ++index;
+    else if (dy < 0 && row > 0) index -= 8;
+    else if (dy > 0 && row < 1 && index + 8 < count) index += 8;
+    if (index >= count) index = count - 1;
+    detail_episode_index = index;
+    detail_episode_page = index / 16;
+}
+
+static void detail_change_page(int direction) {
+    int count = detail_episode_count();
+    int pages = (count + 15) / 16;
+    int page = detail_episode_page + direction;
+    if (page < 0) page = pages - 1;
+    if (page >= pages) page = 0;
+    detail_episode_page = page;
+    detail_episode_index = page * 16;
+    if (detail_episode_index >= count)
+        detail_episode_index = count - 1;
+}
+
 static int lp_contains_case(const char *text, const char *query) {
     if (!query || !query[0]) return 1;
     if (!text) return 0;
@@ -2189,7 +2274,10 @@ static void activate_main_selection(void) {
         return;
     }
     if (detail_open) {
-        toggle_selected_watchlist();
+        selected_episode_number = detail_episode_index + 1;
+        scene = LP_SCENE_PLAYER;
+        player_paused = 1;
+        player_position = 0;
         return;
     }
     if (!content_focus) {
@@ -2499,6 +2587,31 @@ static void handle_dualshock4(void) {
         return;
     }
 
+    /* Episode grid navigation has priority while Title Details is open. */
+    if (detail_open) {
+        horizontal_axis = stick_axis(state.leftStick.x);
+        if (!horizontal_axis) horizontal_axis = stick_axis(state.rightStick.x);
+        vertical_axis = stick_axis(state.leftStick.y);
+        if (!vertical_axis) vertical_axis = stick_axis(state.rightStick.y);
+        if (state.buttons & ORBIS_PAD_BUTTON_LEFT) horizontal_axis = -1;
+        else if (state.buttons & ORBIS_PAD_BUTTON_RIGHT) horizontal_axis = 1;
+        if (state.buttons & ORBIS_PAD_BUTTON_UP) vertical_axis = -1;
+        else if (state.buttons & ORBIS_PAD_BUTTON_DOWN) vertical_axis = 1;
+        direction = direction_repeat(horizontal_axis ? horizontal_axis :
+                                     (vertical_axis ? vertical_axis * 2 : 0));
+        if (direction == -1) detail_move_episode(-1, 0);
+        else if (direction == 1) detail_move_episode(1, 0);
+        else if (direction == -2) detail_move_episode(0, -1);
+        else if (direction == 2) detail_move_episode(0, 1);
+        if (pressed & ORBIS_PAD_BUTTON_L1) detail_change_page(-1);
+        if (pressed & ORBIS_PAD_BUTTON_R1) detail_change_page(1);
+        if (pressed & ORBIS_PAD_BUTTON_CROSS) activate_main_selection();
+        if (pressed & ORBIS_PAD_BUTTON_SQUARE) toggle_selected_watchlist();
+        if (pressed & ORBIS_PAD_BUTTON_CIRCLE) close_current_view();
+        if (pressed & ORBIS_PAD_BUTTON_OPTIONS) open_settings();
+        return;
+    }
+
     /* L1/R1 remain the primary shoulder tab controls. */
     if (!detail_open && selected_nav == 3 &&
         (pressed & (ORBIS_PAD_BUTTON_L1 | ORBIS_PAD_BUTTON_R1))) {
@@ -2740,6 +2853,11 @@ static void handle_events(void) {
                 } else if (event.key.keysym.sym == SDLK_RETURN) close_search();
                 continue;
             }
+            if (detail_open && (event.key.keysym.sym == SDLK_PAGEUP ||
+                                event.key.keysym.sym == SDLK_PAGEDOWN)) {
+                detail_change_page(event.key.keysym.sym == SDLK_PAGEUP ? -1 : 1);
+                continue;
+            }
             switch (event.key.keysym.sym) {
                 case SDLK_ESCAPE:
                 case SDLK_BACKSPACE:
@@ -2747,7 +2865,10 @@ static void handle_events(void) {
                     break;
                 case SDLK_LEFT:
                 case SDLK_RIGHT:
-                    if (detail_open) break;
+                    if (detail_open) {
+                        detail_move_episode(event.key.keysym.sym == SDLK_LEFT ? -1 : 1, 0);
+                        break;
+                    }
                     if (selected_nav == 0 && content_focus)
                         home_horizontal_focus(event.key.keysym.sym == SDLK_LEFT ? -1 : 1);
                     else if (content_focus && selected_nav == 1)
@@ -2764,7 +2885,10 @@ static void handle_events(void) {
                     break;
                 case SDLK_UP:
                 case SDLK_DOWN:
-                    if (detail_open) break;
+                    if (detail_open) {
+                        detail_move_episode(0, event.key.keysym.sym == SDLK_UP ? -1 : 1);
+                        break;
+                    }
                     if (!content_focus && header_action_focus >= 0 && event.key.keysym.sym == SDLK_DOWN) {
                         if (header_action_focus == 0) open_search();
                         else if (header_action_focus == 1) notifications_open = 1;
