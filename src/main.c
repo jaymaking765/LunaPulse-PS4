@@ -1,5 +1,4 @@
 #include <SDL.h>
-#include <SDL_image.h>
 #include "anilist.h"
 #include "anilist_json.h"
 #include "image_cache.h"
