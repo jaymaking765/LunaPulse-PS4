@@ -176,9 +176,13 @@ int lp_font_init(SDL_Renderer *renderer)
     }
 
     font_atlas = SDL_CreateTextureFromSurface(renderer, atlas);
+    if (!font_atlas) {
+        SDL_FreeSurface(atlas);
+        free(font_bytes);
+        return -1;
+    }
     font_atlas_surface = atlas;
     free(font_bytes);
-    if (!font_atlas) return -1;
     SDL_SetTextureBlendMode(font_atlas, SDL_BLENDMODE_BLEND);
     font_renderer = renderer;
     return 0;
