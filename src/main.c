@@ -35,6 +35,11 @@ static int selected_item = 0;
 static int detail_open = 0;
 static int settings_open = 0;
 static int settings_focus = 0;
+static int header_action_focus = -1;
+static int accent_color_index = 0, background_theme_index = 0;
+static int show_fps_counter = 0, debug_fps = 0, needs_redraw = 1;
+static Uint8 accent_r = 0, accent_g = 168, accent_b = 255;
+static Uint8 background_r = 11, background_g = 13, background_b = 18;
 static int notifications_open = 0;
 static int community_tab = 0;
 static int community_votes[3] = {0, 0, 0};
@@ -59,6 +64,10 @@ static int selected_video = 0;
 #define WATCHLIST_ITEMS_PER_SECTION 12
 static int watchlist[3][WATCHLIST_ITEMS_PER_SECTION] = {{0}};
 static int running = 1;
+static const char *accent_color_names[] = {"Electric Blue", "Neon Violet", "Emerald Green", "Crimson Red", "Amber Gold", "Cyber Pink"};
+static const Uint8 accent_palette[6][3] = {{0,168,255},{168,85,247},{16,185,129},{239,68,68},{245,158,11},{236,72,153}};
+static const char *background_theme_names[] = {"Obsidian Black", "OLED Pure Black", "Midnight Navy", "Slate Dark"};
+static const Uint8 background_palette[4][3] = {{11,13,18},{0,0,0},{13,21,38},{18,22,31}};
 
 #define ANILIST_RESULT_CAP 12
 #define ANILIST_SCHEDULE_CAP 24
@@ -115,6 +124,7 @@ static LpPanelTexture panel_cache[LP_PANEL_CACHE_CAPACITY];
 static uint32_t panel_cache_clock;
 
 static int lp_contains_case(const char *text, const char *query);
+static void apply_theme_colors(void);
 static void clear_panel_cache(void);
 static void clear_cover_cache(void);
 static void request_anilist_refresh(void);
@@ -129,6 +139,13 @@ enum {
     LP_SCENE_PROFILE_PICKER,
     LP_SCENE_PLAYER
 };
+
+static void apply_theme_colors(void) {
+    if (accent_color_index < 0 || accent_color_index >= 6) accent_color_index = 0;
+    if (background_theme_index < 0 || background_theme_index >= 4) background_theme_index = 0;
+    accent_r = accent_palette[accent_color_index][0]; accent_g = accent_palette[accent_color_index][1]; accent_b = accent_palette[accent_color_index][2];
+    background_r = background_palette[background_theme_index][0]; background_g = background_palette[background_theme_index][1]; background_b = background_palette[background_theme_index][2];
+}
 
 static int config_file_path(char *path, size_t capacity, int temporary) {
     const char *filename = temporary ? "config.tmp" : "config.json";
@@ -212,6 +229,10 @@ static void load_config(void) {
     hdr_enabled = !!json_integer(json, "hdr", 0);
     notifications_enabled = !!json_integer(json, "notifications", 1);
     anilist_enabled = !!json_integer(json, "anilist", 1);
+    accent_color_index = json_integer(json, "accent_color", 0);
+    background_theme_index = json_integer(json, "background_theme", 0);
+    show_fps_counter = !!json_integer(json, "show_fps", 0);
+    apply_theme_colors();
     community_votes[0] = !!json_integer(json, "vote_0", 0);
     community_votes[1] = !!json_integer(json, "vote_1", 0);
     community_votes[2] = !!json_integer(json, "vote_2", 0);
@@ -244,10 +265,13 @@ static void save_config(void) {
         "{\n  \"active_profile\": %d,\n  \"autoplay\": %d,\n"
         "  \"skip_intro\": %d,\n  \"hdr\": %d,\n"
         "  \"notifications\": %d,\n  \"anilist\": %d,\n"
+        "  \"accent_color\": %d,\n  \"background_theme\": %d,\n"
+        "  \"show_fps\": %d,\n"
         "  \"vote_0\": %d,\n  \"vote_1\": %d,\n  \"vote_2\": %d,\n"
         "  \"manifest_url\": \"",
         active_profile, autoplay_enabled, skip_intro_enabled, hdr_enabled,
         notifications_enabled, anilist_enabled,
+        accent_color_index, background_theme_index, show_fps_counter,
         community_votes[0], community_votes[1], community_votes[2]);
     if (written < 0) {
         fclose(output);
@@ -545,7 +569,7 @@ static void draw_bell_icon(SDL_Renderer *renderer, int cx, int cy) {
 }
 
 static void draw_avatar_icon(SDL_Renderer *renderer, int cx, int cy) {
-    SDL_SetRenderDrawColor(renderer, 0, 168, 255, 255);
+    SDL_SetRenderDrawColor(renderer, accent_r, accent_g, accent_b, 255);
     for (int angle = 0; angle < 360; angle += 8) {
         float radians = (float)angle * 3.14159265f / 180.0f;
         SDL_RenderDrawPoint(renderer, cx + (int)(22.0f * cosf(radians)),
@@ -575,10 +599,10 @@ static void draw_filled_circle(SDL_Renderer *renderer, int cx, int cy,
 
 static void draw_brand_mark(SDL_Renderer *renderer, int x, int y) {
     /* A layered crescent and play glyph, drawn as native SDL primitives. */
-    draw_filled_circle(renderer, x + 20, y + 20, 22, 0, 168, 255, 32);
-    draw_filled_circle(renderer, x + 20, y + 20, 19, 0, 168, 255, 255);
-    draw_filled_circle(renderer, x + 29, y + 14, 17, 11, 13, 18, 255);
-    SDL_SetRenderDrawColor(renderer, 0, 168, 255, 255);
+    draw_filled_circle(renderer, x + 20, y + 20, 22, accent_r, accent_g, accent_b, 32);
+    draw_filled_circle(renderer, x + 20, y + 20, 19, accent_r, accent_g, accent_b, 255);
+    draw_filled_circle(renderer, x + 29, y + 14, 17, background_r, background_g, background_b, 255);
+    SDL_SetRenderDrawColor(renderer, accent_r, accent_g, accent_b, 255);
     SDL_RenderDrawLine(renderer, x + 17, y + 13, x + 31, y + 20);
     SDL_RenderDrawLine(renderer, x + 31, y + 20, x + 17, y + 27);
     SDL_RenderDrawLine(renderer, x + 17, y + 27, x + 17, y + 13);
@@ -1279,14 +1303,14 @@ static void move_manifest_focus(int direction, int vertical) {
 
 static void draw_profile_picker(SDL_Renderer *renderer) {
     static const int card_x[] = {270, 710, 1150};
-    fill(renderer, 0, 0, SCREEN_W, SCREEN_H, 11, 13, 18);
+    fill(renderer, 0, 0, SCREEN_W, SCREEN_H, background_r, background_g, background_b);
     draw_text_px(renderer, 64, 88, "Choose your profile", 38, 242, 246, 252);
     draw_text_px(renderer, 64, 154, "Profiles and activity stay local to this console.", 18, 150, 163, 180);
     for (int i = 0; i < 3; ++i) {
         int x = card_x[i];
         draw_rounded_rect(renderer, x, 286, 360, 420, 20, 24, 33, 22);
         if (selected_item == i)
-            draw_rounded_outline(renderer, x - 4, 282, 368, 428, 0, 168, 255, 24, 3);
+            draw_rounded_outline(renderer, x - 4, 282, 368, 428, accent_r, accent_g, accent_b, 24, 3);
         draw_filled_circle(renderer, x + 180, 418, 72,
                            i == 2 ? 0 : (Uint8)(35 + i * 18),
                            i == 2 ? 168 : (Uint8)(75 + i * 20),
@@ -1315,18 +1339,18 @@ static void draw_settings(SDL_Renderer *renderer) {
         autoplay_enabled, skip_intro_enabled, hdr_enabled,
         notifications_enabled, anilist_enabled, 0, 0
     };
-    fill(renderer, 0, 0, SCREEN_W, SCREEN_H, 11, 13, 18);
+    fill(renderer, 0, 0, SCREEN_W, SCREEN_H, background_r, background_g, background_b);
     draw_text_px(renderer, 64, 72, "Settings", 38, 242, 246, 252);
     draw_text_px(renderer, 64, 136, "Make LunaPulse feel like home.", 18, 150, 163, 180);
     draw_rounded_rect(renderer, 64, 202, 1792, 730, 20, 24, 33, 22);
-    draw_text_px(renderer, 112, 244, "PREFERENCES", 16, 0, 168, 255);
+    draw_text_px(renderer, 112, 244, "PREFERENCES", 16, accent_r, accent_g, accent_b);
     draw_text_px(renderer, 112, 290, "Choose a setting with UP / DOWN; change it with LEFT / RIGHT or X.",
                  17, 174, 185, 199);
     for (int i = 0; i < 7; ++i) {
         int y = 352 + i * 72;
         if (i == settings_focus) {
             draw_rounded_rect(renderer, 96, y - 12, 1718, 56, 8, 29, 48, 18);
-            draw_rounded_outline(renderer, 96, y - 12, 1718, 56, 0, 168, 255, 18, 2);
+            draw_rounded_outline(renderer, 96, y - 12, 1718, 56, accent_r, accent_g, accent_b, 18, 2);
         }
         draw_text_px(renderer, 132, y, labels[i], 18, 230, 235, 243);
         if (i < 5) {
@@ -1339,22 +1363,22 @@ static void draw_settings(SDL_Renderer *renderer) {
         } else if (i == 5) {
             draw_text_px(renderer, 620, y, manifest_url, 16, 170, 183, 199);
             draw_text_px(renderer, 1460, y, manifest_editing ? "EDITING" : "EDIT",
-                         16, 0, 168, 255);
+                         16, accent_r, accent_g, accent_b);
         } else {
-            draw_text_px(renderer, 1460, y, "CLEAR", 16, 0, 168, 255);
+            draw_text_px(renderer, 1460, y, "CLEAR", 16, accent_r, accent_g, accent_b);
         }
     }
     draw_text_px(renderer, 112, 872, "Config: /data/LunaPulse/config.json     O  BACK",
                  15, 132, 148, 166);
     if (manifest_editing) {
-        draw_rounded_rect(renderer, 880, 315, 850, 530, 11, 13, 18, 22);
-        draw_text_px(renderer, 920, 342, "ON-SCREEN URL KEYBOARD", 17, 0, 168, 255);
+        draw_rounded_rect(renderer, 880, 315, 850, 530, background_r, background_g, background_b, 22);
+        draw_text_px(renderer, 920, 342, "ON-SCREEN URL KEYBOARD", 17, accent_r, accent_g, accent_b);
         for (int i = 0; i < (int)strlen(manifest_keyboard); ++i) {
             int x = 920 + (i % 10) * 76;
             int y = 390 + (i / 10) * 64;
             if (i == manifest_key_index) {
                 draw_rounded_rect(renderer, x - 6, y - 6, 62, 46, 8, 29, 48, 14);
-                draw_rounded_outline(renderer, x - 6, y - 6, 62, 46, 0, 168, 255, 14, 2);
+                draw_rounded_outline(renderer, x - 6, y - 6, 62, 46, accent_r, accent_g, accent_b, 14, 2);
             }
             char character[2] = {manifest_keyboard[i], '\0'};
             draw_text_px(renderer, x + 12, y + 6, character, 18, 230, 235, 243);
@@ -1365,7 +1389,7 @@ static void draw_settings(SDL_Renderer *renderer) {
             int x = 920 + (i * 230);
             int y = 780;
             if (manifest_key_index == index)
-                draw_rounded_outline(renderer, x - 8, y - 8, 190, 48, 0, 168, 255, 20, 2);
+                draw_rounded_outline(renderer, x - 8, y - 8, 190, 48, accent_r, accent_g, accent_b, 20, 2);
             draw_text_px(renderer, x + 24, y + 4, actions[i], 16, 230, 235, 243);
         }
     }
@@ -1373,12 +1397,12 @@ static void draw_settings(SDL_Renderer *renderer) {
 
 
 static void draw_notifications(SDL_Renderer *renderer) {
-    draw_rounded_rect(renderer, 1080, 92, 776, 860, 11, 13, 18, 24);
-    draw_rounded_outline(renderer, 1080, 92, 776, 860, 0, 168, 255, 24, 2);
+    draw_rounded_rect(renderer, 1080, 92, 776, 860, background_r, background_g, background_b, 24);
+    draw_rounded_outline(renderer, 1080, 92, 776, 860, accent_r, accent_g, accent_b, 24, 2);
     draw_text_px(renderer, 1124, 130, "Episode alerts", 26, 242, 246, 252);
     draw_text_px(renderer, 1124, 184,
                  notifications_enabled ? "UPCOMING ANILIST AIRINGS" : "ALERTS PAUSED",
-                 16, 0, 168, 255);
+                 16, accent_r, accent_g, accent_b);
     if (!notifications_enabled) {
         draw_text_px(renderer, 1124, 244, "Enable episode notifications in Settings.",
                      17, 174, 185, 199);
@@ -1406,25 +1430,25 @@ static void draw_notifications(SDL_Renderer *renderer) {
 
 
 static void draw_player(SDL_Renderer *renderer) {
-    fill(renderer, 0, 0, SCREEN_W, SCREEN_H, 11, 13, 18);
+    fill(renderer, 0, 0, SCREEN_W, SCREEN_H, background_r, background_g, background_b);
     draw_text_px(renderer, 64, 58, "LunaPulse Player", 34, 242, 246, 252);
     draw_rounded_rect(renderer, 64, 138, 1320, 754, 20, 24, 33, 22);
     draw_rounded_rect(renderer, 90, 164, 1268, 702, 4, 6, 9, 20);
     draw_rounded_outline(renderer, 90, 164, 1268, 702, 42, 50, 68, 20, 1);
-    draw_filled_circle(renderer, 724, 470, 48, 0, 168, 255, 255);
+    draw_filled_circle(renderer, 724, 470, 48, accent_r, accent_g, accent_b, 255);
     draw_text_px(renderer, 684, 460, player_paused ? "PAUSE" : "PLAY",
-                 16, 11, 13, 18);
+                 16, background_r, background_g, background_b);
     if (local_video_count > 0)
         draw_text_px(renderer, 160, 656, local_videos[selected_video], 18, 240, 244, 251);
     draw_pill(renderer, 160, 700, 1128, 8, 42, 50, 68);
-    draw_pill(renderer, 160, 700, 1128 * player_position / 100, 8, 0, 168, 255);
+    draw_pill(renderer, 160, 700, 1128 * player_position / 100, 8, accent_r, accent_g, accent_b);
     draw_text_px(renderer, 160, 730, "LOCAL VIDEO PLAYBACK IS NOT AVAILABLE IN THIS BUILD",
                  18, 240, 244, 251);
     draw_text_px(renderer, 160, 770,
                  "This screen is a local library and playback HUD preview.",
                  17, 174, 185, 199);
     draw_rounded_rect(renderer, 1420, 138, 436, 754, 20, 24, 33, 22);
-    draw_text_px(renderer, 1460, 182, "LOCAL VIDEO LIBRARY", 17, 0, 168, 255);
+    draw_text_px(renderer, 1460, 182, "LOCAL VIDEO LIBRARY", 17, accent_r, accent_g, accent_b);
     draw_text_px(renderer, 1460, 226, "/data/LunaPulse/videos", 16, 174, 185, 199);
     draw_text_px(renderer, 1460, 254, "USB0 / USB1", 14, 132, 148, 166);
     if (local_video_count == 0) {
@@ -1434,7 +1458,7 @@ static void draw_player(SDL_Renderer *renderer) {
             int y = 320 + (int)i * 48;
             if ((int)i == selected_video) {
                 draw_rounded_rect(renderer, 1440, y - 8, 396, 40, 8, 29, 48, 16);
-                draw_rounded_outline(renderer, 1440, y - 8, 396, 40, 0, 168, 255, 16, 2);
+                draw_rounded_outline(renderer, 1440, y - 8, 396, 40, accent_r, accent_g, accent_b, 16, 2);
             }
             draw_text_px(renderer, 1460, y, local_videos[i], 16, 230, 235, 243);
         }
@@ -1497,7 +1521,7 @@ static void poster_card(SDL_Renderer *r, int x, int y, int w, int h,
     }
     if (selected) {
         draw_rounded_outline(r, x - 4, y - 4, w + 8, h + 8,
-                              0, 168, 255, 16, 3);
+                              accent_r, accent_g, accent_b, 16, 3);
     } else {
         draw_rounded_outline(r, x, y, w, h, 45, 56, 74, 14, 1);
     }
@@ -1514,7 +1538,7 @@ static void poster_card(SDL_Renderer *r, int x, int y, int w, int h,
         char score_text[24];
         snprintf(score_text, sizeof(score_text), "* %d", score);
         draw_pill(r, x + w - 72, y + h + 8, 70, 28, 20, 24, 33);
-        draw_text_px(r, x + w - 64, y + h + 12, score_text, 15, 0, 168, 255);
+        draw_text_px(r, x + w - 64, y + h + 12, score_text, 15, accent_r, accent_g, accent_b);
     }
     if (selected_nav < 3 && index >= 0 &&
         index < WATCHLIST_ITEMS_PER_SECTION &&
@@ -1565,7 +1589,7 @@ static void draw_ui(SDL_Renderer *renderer) {
     }
 
     /* Premium TV canvas: deep obsidian, no debug overlays or wireframe chrome. */
-    fill(renderer, 0, 0, SCREEN_W, SCREEN_H, 11, 13, 18);
+    fill(renderer, 0, 0, SCREEN_W, SCREEN_H, background_r, background_g, background_b);
 
     /* Top navigation, aligned to a 1080p television safe area. */
     draw_brand_mark(renderer, 54, 16);
@@ -1579,7 +1603,7 @@ static void draw_ui(SDL_Renderer *renderer) {
                          i == selected_nav ? 249 : 173,
                          i == selected_nav ? 255 : 190);
             if (i == selected_nav)
-                draw_pill(renderer, nav_x[i], 69, nav_w[i], 4, 0, 168, 255);
+                draw_pill(renderer, nav_x[i], 69, nav_w[i], 4, accent_r, accent_g, accent_b);
         }
     }
     draw_filled_circle(renderer, 1580, 43, 25, 20, 24, 33, 255);
@@ -1592,7 +1616,7 @@ static void draw_ui(SDL_Renderer *renderer) {
     if (selected_nav == 0) {
         char hero_title[ANILIST_TITLE_CAP] = "Discover Anime";
         char hero_meta[96] = "LIVE TRENDING | ANILIST";
-        fill(renderer, 0, 104, SCREEN_W, 270, 11, 13, 18);
+        fill(renderer, 0, 104, SCREEN_W, 270, background_r, background_g, background_b);
         if (anilist_mutex) {
             SDL_LockMutex(anilist_mutex);
             draw_cached_cover(renderer, ANILIST_HERO_SLOT, 672, 104, 1248, 270);
@@ -1609,46 +1633,46 @@ static void draw_ui(SDL_Renderer *renderer) {
         for (int x = 0; x < 1120; x += 20) {
             float t = (float)x / 1120.0f;
             Uint8 alpha = (Uint8)(255.0f * (1.0f - t) * (1.0f - t));
-            SDL_SetRenderDrawColor(renderer, 11, 13, 18, alpha);
+            SDL_SetRenderDrawColor(renderer, background_r, background_g, background_b, alpha);
             SDL_Rect strip = {x, 104, 20, 270};
             SDL_RenderFillRect(renderer, &strip);
         }
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
-        draw_pill(renderer, 72, 132, 154, 30, 0, 168, 255);
+        draw_pill(renderer, 72, 132, 154, 30, accent_r, accent_g, accent_b);
         draw_text_px(renderer, 88, 139,
                      home_catalog_ready ? "LIVE PICKS" : "LUNAPULSE PICKS",
                      14, 7, 15, 23);
         draw_text_px(renderer, 72, 184, hero_title, 38, 248, 249, 252);
-        draw_text_px(renderer, 74, 232, hero_meta, 16, 0, 168, 255);
+        draw_text_px(renderer, 74, 232, hero_meta, 16, accent_r, accent_g, accent_b);
         draw_text_px(renderer, 74, 264,
                      "Discover your next favorite anime and follow every new episode.",
                      17, 213, 219, 230);
-        draw_pill(renderer, 72, 308, 178, 46, 0, 168, 255);
+        draw_pill(renderer, 72, 308, 178, 46, accent_r, accent_g, accent_b);
         draw_text_px(renderer, 104, 322, "PLAY NOW", 16, 7, 15, 23);
         if (home_focus_zone == 1 && selected_item == 0)
-            draw_rounded_outline(renderer, 68, 304, 186, 54, 0, 168, 255, 24, 3);
+            draw_rounded_outline(renderer, 68, 304, 186, 54, accent_r, accent_g, accent_b, 24, 3);
         draw_pill(renderer, 264, 308, 166, 46, 20, 24, 33);
         draw_text_px(renderer, 296, 322, "MORE INFO", 16, 242, 245, 250);
         if (home_focus_zone == 1 && selected_item == 1)
-            draw_rounded_outline(renderer, 260, 304, 174, 54, 0, 168, 255, 24, 3);
+            draw_rounded_outline(renderer, 260, 304, 174, 54, accent_r, accent_g, accent_b, 24, 3);
 
         draw_rounded_rect(renderer, 64, 388, 560, 76, 20, 24, 33, 16);
         draw_rounded_rect(renderer, 680, 388, 560, 76, 20, 24, 33, 16);
         draw_rounded_rect(renderer, 1296, 388, 560, 76, 20, 24, 33, 16);
-        draw_text_px(renderer, 92, 402, "MY WATCHLIST", 15, 0, 168, 255);
+        draw_text_px(renderer, 92, 402, "MY WATCHLIST", 15, accent_r, accent_g, accent_b);
         { char saved[48]; snprintf(saved, sizeof(saved), "%d saved titles", watchlist_count());
           draw_text_px(renderer, 92, 428, saved, 18, 241, 244, 249); }
-        draw_text_px(renderer, 708, 402, "AIRING THIS WEEK", 15, 0, 168, 255);
+        draw_text_px(renderer, 708, 402, "AIRING THIS WEEK", 15, accent_r, accent_g, accent_b);
         draw_text_px(renderer, 708, 428,
                      home_schedule_ready ? "Weekly schedule ready" : "Explore upcoming episodes",
                      17, 241, 244, 249);
-        draw_text_px(renderer, 1324, 402, "THIS SEASON", 15, 0, 168, 255);
+        draw_text_px(renderer, 1324, 402, "THIS SEASON", 15, accent_r, accent_g, accent_b);
         draw_text_px(renderer, 1324, 428,
                      home_season_ready ? "Season catalog ready" : "Season catalog loading",
                      17, 241, 244, 249);
         if (home_focus_zone == 2)
             draw_rounded_outline(renderer, 64 + selected_item * 616, 384, 560, 84,
-                                 0, 168, 255, 18, 3);
+                                 accent_r, accent_g, accent_b, 18, 3);
 
         draw_text_px(renderer, 64, 478, "Trending Now", 22, 244, 247, 252);
         draw_text_px(renderer, 258, 484, "LIVE FROM ANILIST", 13, 125, 141, 161);
@@ -1672,10 +1696,10 @@ static void draw_ui(SDL_Renderer *renderer) {
         draw_text_px(renderer, 64, 126, "Browse", 38, 244, 247, 252);
         if (search_open) {
             draw_rounded_rect(renderer, 64, 178, 900, 48, 20, 24, 33, 18);
-            draw_rounded_outline(renderer, 64, 178, 900, 48, 0, 168, 255, 18, 2);
+            draw_rounded_outline(renderer, 64, 178, 900, 48, accent_r, accent_g, accent_b, 18, 2);
             draw_text_px(renderer, 88, 190, search_query[0] ? search_query : "Search anime titles...",
                          17, 225, 232, 242);
-            draw_text_px(renderer, 820, 190, "ENTER DONE  |  O CLOSE", 13, 0, 168, 255);
+            draw_text_px(renderer, 820, 190, "ENTER DONE  |  O CLOSE", 13, accent_r, accent_g, accent_b);
         }
         draw_text_px(renderer, 64, search_open ? 244 : 184, "Find your next favorite", 18, 151, 165, 184);
         {
@@ -1730,7 +1754,7 @@ static void draw_ui(SDL_Renderer *renderer) {
     } else if (selected_nav == 2) {
         draw_text_px(renderer, 64, 126, "Schedule", 38, 244, 247, 252);
         draw_text_px(renderer, 64, 184, "Upcoming episodes from the live AniList calendar", 18, 151, 165, 184);
-        draw_pill(renderer, 64, 224, 164, 38, 0, 168, 255);
+        draw_pill(renderer, 64, 224, 164, 38, accent_r, accent_g, accent_b);
         draw_text_px(renderer, 84, 235, "THIS WEEK", 14, 7, 15, 23);
         if (!anilist_mutex) {
             draw_text_px(renderer, 64, 310, "Schedule service unavailable", 18, 205, 174, 174);
@@ -1760,7 +1784,7 @@ static void draw_ui(SDL_Renderer *renderer) {
                 draw_rounded_rect(renderer, x, y, 560, 150, 20, 24, 33, 16);
                 if (cover_slot < ANILIST_HERO_SLOT)
                     draw_cached_cover(renderer, cover_slot, x + 12, y + 12, 84, 126);
-                draw_text_px(renderer, x + 116, y + 20, when, 14, 0, 168, 255);
+                draw_text_px(renderer, x + 116, y + 20, when, 14, accent_r, accent_g, accent_b);
                 draw_text_px(renderer, x + 116, y + 52,
                              airing_items[i].media.english[0] ?
                              airing_items[i].media.english : airing_items[i].media.romaji,
@@ -1768,7 +1792,7 @@ static void draw_ui(SDL_Renderer *renderer) {
                 draw_text_px(renderer, x + 116, y + 88, episode, 15, 174, 185, 199);
                 if (content_focus && selected_item == (int)i)
                     draw_rounded_outline(renderer, x - 3, y - 3, 566, 156,
-                                         0, 168, 255, 18, 3);
+                                         accent_r, accent_g, accent_b, 18, 3);
             }
             SDL_UnlockMutex(anilist_mutex);
         }
@@ -1799,7 +1823,7 @@ static void draw_ui(SDL_Renderer *renderer) {
             for (int i = 0; i < 3; ++i) {
                 int y = 290 + i * 178;
                 draw_rounded_rect(renderer, 64, y, 1100, 154, 20, 24, 33, 18);
-                draw_filled_circle(renderer, 112, y + 48, 24, 0, 168, 255, 255);
+                draw_filled_circle(renderer, 112, y + 48, 24, accent_r, accent_g, accent_b, 255);
                 draw_avatar_icon(renderer, 112, y + 48);
                 draw_text_px(renderer, 158, y + 28, authors[i], 18, 244, 247, 252);
                 draw_text_px(renderer, 158, y + 68, posts[i], 17, 190, 201, 216);
@@ -1810,26 +1834,26 @@ static void draw_ui(SDL_Renderer *renderer) {
                              community_votes[i] ? 255 : 180);
                 if (content_focus && selected_item == i)
                     draw_rounded_outline(renderer, 60, y - 4, 1108, 162,
-                                         0, 168, 255, 18, 3);
+                                         accent_r, accent_g, accent_b, 18, 3);
             }
         }
         draw_rounded_rect(renderer, 1200, 290, 656, 510, 20, 24, 33, 18);
-        draw_text_px(renderer, 1244, 334, "YOUR ANIME WEEK", 17, 0, 168, 255);
+        draw_text_px(renderer, 1244, 334, "YOUR ANIME WEEK", 17, accent_r, accent_g, accent_b);
         draw_text_px(renderer, 1244, 388, "New episodes, fresh picks", 22, 242, 246, 252);
         draw_text_px(renderer, 1244, 436, "Open Schedule to see what's airing.", 17, 174, 185, 199);
-        draw_text_px(renderer, 1244, 530, "LOCAL ACTIVITY", 15, 0, 168, 255);
+        draw_text_px(renderer, 1244, 530, "LOCAL ACTIVITY", 15, accent_r, accent_g, accent_b);
         draw_text_px(renderer, 1244, 570, "Your saved list stays on this console.", 17, 174, 185, 199);
     } else if (selected_nav == 4) {
         char saved[64];
         draw_text_px(renderer, 64, 126, "Profile", 38, 244, 247, 252);
         draw_rounded_rect(renderer, 64, 210, 700, 690, 20, 24, 33, 18);
-        draw_filled_circle(renderer, 190, 340, 66, 0, 168, 255, 255);
+        draw_filled_circle(renderer, 190, 340, 66, accent_r, accent_g, accent_b, 255);
         draw_avatar_icon(renderer, 190, 340);
         draw_text_px(renderer, 290, 294, profile_names[active_profile], 30, 242, 246, 252);
         draw_text_px(renderer, 290, 350, "Your profile on this console", 17, 174, 185, 199);
         snprintf(saved, sizeof(saved), "%d SAVED TITLES", watchlist_count());
-        draw_text_px(renderer, 290, 398, saved, 16, 0, 168, 255);
-        draw_text_px(renderer, 104, 500, "PROFILE", 15, 0, 168, 255);
+        draw_text_px(renderer, 290, 398, saved, 16, accent_r, accent_g, accent_b);
+        draw_text_px(renderer, 104, 500, "PROFILE", 15, accent_r, accent_g, accent_b);
         {
             static const char *actions[] = {"Switch / add profile", "Settings", "Episode alerts"};
             for (int i = 0; i < 3; ++i) {
@@ -1837,23 +1861,23 @@ static void draw_ui(SDL_Renderer *renderer) {
                 if (content_focus && selected_item == i) {
                     draw_rounded_rect(renderer, 88, y - 12, 650, 58, 8, 29, 48, 18);
                     draw_rounded_outline(renderer, 88, y - 12, 650, 58,
-                                         0, 168, 255, 18, 2);
+                                         accent_r, accent_g, accent_b, 18, 2);
                 }
                 draw_text_px(renderer, 120, y, actions[i], 18, 230, 235, 243);
             }
         }
         draw_rounded_rect(renderer, 808, 210, 1048, 690, 20, 24, 33, 18);
-        draw_text_px(renderer, 856, 254, "YOUR LIBRARY", 17, 0, 168, 255);
+        draw_text_px(renderer, 856, 254, "YOUR LIBRARY", 17, accent_r, accent_g, accent_b);
         draw_text_px(renderer, 856, 312, "Watchlist", 24, 242, 246, 252);
         draw_text_px(renderer, 856, 360, "Saved titles are organized across your library.", 17, 174, 185, 199);
-        draw_text_px(renderer, 856, 456, "PRIVACY", 15, 0, 168, 255);
+        draw_text_px(renderer, 856, 456, "PRIVACY", 15, accent_r, accent_g, accent_b);
         draw_text_px(renderer, 856, 498, "Profiles and preferences stay on this device.", 17, 174, 185, 199);
     }
 
     if (detail_open) {
-        draw_rounded_rect(renderer, 250, 116, 1420, 820, 11, 13, 18, 28);
-        draw_rounded_outline(renderer, 250, 116, 1420, 820, 0, 168, 255, 28, 2);
-        draw_text_px(renderer, 310, 166, "TITLE DETAILS", 20, 0, 168, 255);
+        draw_rounded_rect(renderer, 250, 116, 1420, 820, background_r, background_g, background_b, 28);
+        draw_rounded_outline(renderer, 250, 116, 1420, 820, accent_r, accent_g, accent_b, 28, 2);
+        draw_text_px(renderer, 310, 166, "TITLE DETAILS", 20, accent_r, accent_g, accent_b);
         draw_text_px(renderer, 310, 226, selected_item_title(), 34, 244, 247, 252);
         draw_text_px(renderer, 310, 294, "LIVE ANILIST METADATA", 15, 174, 187, 204);
         if ((selected_nav == 0 || selected_nav == 1 || selected_nav == 2) && anilist_mutex) {
@@ -1874,7 +1898,7 @@ static void draw_ui(SDL_Renderer *renderer) {
             SDL_UnlockMutex(anilist_mutex);
             draw_text_px(renderer, 310, 346, metadata, 17, 190, 201, 216);
         }
-        draw_text_px(renderer, 310, 430, "SYNOPSIS", 16, 0, 168, 255);
+        draw_text_px(renderer, 310, 430, "SYNOPSIS", 16, accent_r, accent_g, accent_b);
         draw_text_px(renderer, 310, 470,
                      "A synopsis is not included in the current lightweight AniList query.",
                      17, 174, 187, 204);
@@ -1883,14 +1907,14 @@ static void draw_ui(SDL_Renderer *renderer) {
                      17, 242, 246, 252);
         if (selected_nav < 3)
             draw_text_px(renderer, 310, 600, "TRIANGLE  OPEN LOCAL PLAYER HUD PREVIEW",
-                         16, 0, 168, 255);
+                         16, accent_r, accent_g, accent_b);
         draw_text_px(renderer, 310, 868, "CIRCLE  BACK", 16, 166, 180, 198);
     }
 
     if (notifications_open) draw_notifications(renderer);
 
     /* No FPS/debug text is drawn in the normal television UI. */
-    draw_rounded_rect(renderer, 0, 1000, SCREEN_W, 80, 11, 13, 18, 0);
+    draw_rounded_rect(renderer, 0, 1000, SCREEN_W, 80, background_r, background_g, background_b, 0);
     draw_text_px(renderer, 64, 1022,
                  "X  SELECT     O  BACK     TRIANGLE  REFRESH     OPTIONS  SETTINGS     L1 / R1  SWITCH TAB",
                  14, 142, 154, 174);
