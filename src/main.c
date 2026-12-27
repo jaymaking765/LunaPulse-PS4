@@ -1155,6 +1155,75 @@ static void draw_text_px(SDL_Renderer *r, int x, int y, const char *value,
     (void)lp_font_draw(r, x, y, value, pixels, red, green, blue);
 }
 
+/* Draw synopsis text as bounded, word-wrapped lines. This keeps long AniList
+   descriptions inside the TV-safe content area without relying on SDL_ttf
+   line-breaking behavior. */
+static void draw_wrapped_text_px(SDL_Renderer *r, int x, int y,
+                                 const char *value, int pixels,
+                                 int max_chars, int max_lines,
+                                 Uint8 red, Uint8 green, Uint8 blue)
+{
+    char line[192];
+    const char *cursor = value;
+    int line_number = 0;
+
+    if (!r || !value || pixels <= 0 || max_chars < 8 || max_lines <= 0)
+        return;
+    if (max_chars >= (int)sizeof(line)) max_chars = (int)sizeof(line) - 1;
+
+    while (*cursor && line_number < max_lines) {
+        size_t used = 0;
+        const char *last_space = NULL;
+        while (cursor[used] && cursor[used] != '\\n' &&
+               used < (size_t)max_chars) {
+            if (cursor[used] == ' ') last_space = cursor + used;
+            ++used;
+        }
+        if (cursor[used] && cursor[used] != '\\n' && used == (size_t)max_chars &&
+            last_space && last_space > cursor)
+            used = (size_t)(last_space - cursor);
+        if (used == 0 && *cursor != '\\n') {
+            used = 1;
+        }
+        memcpy(line, cursor, used);
+        line[used] = '\\0';
+        draw_text_px(r, x, y + line_number * (pixels + 8), line,
+                     pixels, red, green, blue);
+        ++line_number;
+        cursor += used;
+        while (*cursor == ' ') ++cursor;
+        if (*cursor == '\\n') ++cursor;
+    }
+}
+
+static int copy_selected_media(AnilistMedia *out, size_t *cover_slot)
+{
+    int found = 0;
+    if (cover_slot) *cover_slot = ANILIST_HERO_SLOT;
+    if (!out || !anilist_mutex) return 0;
+    if (SDL_LockMutex(anilist_mutex) != 0) return 0;
+
+    if (selected_nav == 2 && selected_item >= 0 &&
+        (size_t)selected_item < airing_count) {
+        *out = airing_items[selected_item].media;
+        if (cover_slot) *cover_slot = cover_slot_for_media(out->id);
+        found = 1;
+    } else if (selected_nav == 0 && home_focus_zone == 4 &&
+               selected_item >= 0 && (size_t)selected_item < seasonal_count) {
+        *out = seasonal_items[selected_item];
+        if (cover_slot) *cover_slot = ANILIST_RESULT_CAP + (size_t)selected_item;
+        found = 1;
+    } else if (selected_item >= 0 &&
+               (size_t)selected_item < anilist_count) {
+        *out = anilist_items[selected_item];
+        if (cover_slot) *cover_slot = (size_t)selected_item;
+        found = 1;
+    }
+
+    SDL_UnlockMutex(anilist_mutex);
+    return found;
+}
+
 static void draw_pill(SDL_Renderer *r, int x, int y, int w, int h,
                       Uint8 red, Uint8 green, Uint8 blue) {
     draw_rounded_rect(r, x, y, w, h, red, green, blue, h / 2);
@@ -1634,17 +1703,39 @@ static void draw_ui(SDL_Renderer *renderer) {
 
     if (selected_nav == 0) {
         char hero_title[ANILIST_TITLE_CAP] = "Discover Anime";
-        char hero_meta[96] = "LIVE TRENDING | ANILIST";
+        char hero_meta[128] = "LIVE TRENDING | ANILIST";
+        char hero_description[ANILIST_DESCRIPTION_CAP] = "";
+        AnilistMedia focused_media;
+        size_t focused_slot = ANILIST_HERO_SLOT;
+        int has_focused_media = copy_selected_media(&focused_media, &focused_slot);
         fill(renderer, 0, 104, SCREEN_W, 160, background_r, background_g, background_b);
-        if (anilist_mutex) {
+        if (has_focused_media) {
+            const char *live = focused_media.english[0] ?
+                               focused_media.english : focused_media.romaji;
+            snprintf(hero_title, sizeof(hero_title), "%.127s", live);
+            snprintf(hero_meta, sizeof(hero_meta), "TRENDING NOW | %d EPISODES | SCORE %d/100",
+                     focused_media.episodes, focused_media.average_score);
+            snprintf(hero_description, sizeof(hero_description), "%.1023s",
+                     focused_media.description);
+        } else if (anilist_mutex) {
             SDL_LockMutex(anilist_mutex);
-            draw_cached_cover(renderer, ANILIST_HERO_SLOT, 672, 104, 1248, 160);
             if (anilist_count > 0) {
                 const AnilistMedia *hero = &anilist_items[0];
                 const char *live = hero->english[0] ? hero->english : hero->romaji;
                 snprintf(hero_title, sizeof(hero_title), "%.127s", live);
-                snprintf(hero_meta, sizeof(hero_meta), "TRENDING NOW | %d EPISODES", hero->episodes);
+                snprintf(hero_meta, sizeof(hero_meta), "TRENDING NOW | %d EPISODES | SCORE %d/100",
+                         hero->episodes, hero->average_score);
+                snprintf(hero_description, sizeof(hero_description), "%.1023s",
+                         hero->description);
             }
+            SDL_UnlockMutex(anilist_mutex);
+        }
+        if (anilist_mutex) {
+            SDL_LockMutex(anilist_mutex);
+            draw_cached_cover(renderer,
+                has_focused_media && focused_slot < ANILIST_HERO_SLOT ?
+                focused_slot : ANILIST_HERO_SLOT,
+                672, 104, 1248, 160);
             SDL_UnlockMutex(anilist_mutex);
         }
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
@@ -1659,7 +1750,13 @@ static void draw_ui(SDL_Renderer *renderer) {
         draw_text_px(renderer, 88, 119, home_catalog_ready ? "LIVE PICKS" : "LUNAPULSE PICKS", 13, 7, 15, 23);
         draw_text_px(renderer, 72, 154, hero_title, 32, 248, 249, 252);
         draw_text_px(renderer, 74, 194, hero_meta, 15, accent_r, accent_g, accent_b);
-        draw_text_px(renderer, 74, 218, "Discover your next favorite anime and follow every new episode.", 15, 213, 219, 230);
+        if (hero_description[0])
+            draw_wrapped_text_px(renderer, 74, 216, hero_description, 13, 68, 2,
+                                 213, 219, 230);
+        else
+            draw_text_px(renderer, 74, 218,
+                         "Discover your next favorite anime and follow every new episode.",
+                         15, 213, 219, 230);
         draw_pill(renderer, 72, 238, 154, 34, accent_r, accent_g, accent_b);
         draw_text_px(renderer, 99, 248, "PLAY NOW", 14, 7, 15, 23);
         if (home_focus_zone == 1 && selected_item == 0) draw_rounded_outline(renderer, 68, 234, 162, 42, accent_r, accent_g, accent_b, 24, 3);
@@ -1878,38 +1975,54 @@ static void draw_ui(SDL_Renderer *renderer) {
     }
 
     if (detail_open) {
+        AnilistMedia detail_media;
+        size_t detail_cover_slot = ANILIST_HERO_SLOT;
+        int has_detail_media = copy_selected_media(&detail_media, &detail_cover_slot);
         draw_rounded_rect(renderer, 250, 116, 1420, 820, background_r, background_g, background_b, 28);
         draw_rounded_outline(renderer, 250, 116, 1420, 820, accent_r, accent_g, accent_b, 28, 2);
         draw_text_px(renderer, 310, 166, "TITLE DETAILS", 20, accent_r, accent_g, accent_b);
-        draw_text_px(renderer, 310, 226, selected_item_title(), 34, 244, 247, 252);
-        draw_text_px(renderer, 310, 294, "LIVE ANILIST METADATA", 15, 174, 187, 204);
-        if ((selected_nav == 0 || selected_nav == 1 || selected_nav == 2) && anilist_mutex) {
-            char metadata[160] = "Metadata has not been loaded yet.";
+
+        /* Two-column 1080p details layout: portrait artwork on the left,
+           complete metadata and a wrapped synopsis on the right. */
+        if (anilist_mutex && has_detail_media && detail_cover_slot < ANILIST_HERO_SLOT) {
             SDL_LockMutex(anilist_mutex);
-            const AnilistMedia *media = NULL;
-            if (selected_nav == 2 && selected_item >= 0 &&
-                (size_t)selected_item < airing_count)
-                media = &airing_items[selected_item].media;
-            else if (selected_nav == 0 && selected_item >= 6 &&
-                (size_t)(selected_item - 6) < seasonal_count)
-                media = &seasonal_items[selected_item - 6];
-            else if (selected_item >= 0 && (size_t)selected_item < anilist_count)
-                media = &anilist_items[selected_item];
-            if (media)
-                snprintf(metadata, sizeof(metadata), "ID: %d   EPISODES: %d   SCORE: %d/100",
-                         media->id, media->episodes, media->average_score);
+            draw_cached_cover(renderer, detail_cover_slot, 310, 218, 250, 360);
             SDL_UnlockMutex(anilist_mutex);
-            draw_text_px(renderer, 310, 346, metadata, 17, 190, 201, 216);
+        } else {
+            draw_rounded_rect(renderer, 310, 218, 250, 360, 20, 24, 33, 18);
         }
-        draw_text_px(renderer, 310, 430, "SYNOPSIS", 16, accent_r, accent_g, accent_b);
-        draw_text_px(renderer, 310, 470,
-                     "A synopsis is not included in the current lightweight AniList query.",
-                     17, 174, 187, 204);
-        draw_text_px(renderer, 310, 550,
+        draw_text_px(renderer, 600, 218, selected_item_title(), 31, 244, 247, 252);
+
+        if (has_detail_media) {
+            char metadata[256];
+            char tags[256];
+            const char *format = detail_media.format[0] ? detail_media.format : "ANIME";
+            snprintf(metadata, sizeof(metadata),
+                     "%s  |  %d EPISODES  |  SCORE %d/100  |  %d",
+                     format, detail_media.episodes > 0 ? detail_media.episodes : 12,
+                     detail_media.average_score, detail_media.season_year);
+            draw_text_px(renderer, 602, 276, metadata, 16, 190, 201, 216);
+            snprintf(tags, sizeof(tags), "%.240s", detail_media.genres);
+            draw_text_px(renderer, 602, 312, tags[0] ? tags : "GENRES NOT AVAILABLE",
+                         15, accent_r, accent_g, accent_b);
+            draw_text_px(renderer, 602, 366, "SYNOPSIS", 16, accent_r, accent_g, accent_b);
+            draw_wrapped_text_px(renderer, 602, 400,
+                                 detail_media.description[0] ?
+                                 detail_media.description :
+                                 "No synopsis is available from AniList for this title.",
+                                 16, 72, 8, 190, 201, 216);
+        } else {
+            draw_text_px(renderer, 602, 276, "AniList details are not available yet.",
+                         17, 190, 201, 216);
+            draw_text_px(renderer, 602, 366, "SYNOPSIS", 16, accent_r, accent_g, accent_b);
+        }
+
+        draw_text_px(renderer, 310, 626,
                      selected_item_saved() ? "X  REMOVE FROM WATCHLIST" : "X  ADD TO WATCHLIST",
                      17, 242, 246, 252);
         if (selected_nav < 3)
-            draw_text_px(renderer, 310, 600, "TRIANGLE  OPEN LOCAL PLAYER HUD PREVIEW",
+            draw_text_px(renderer, 310, 674,
+                         "TRIANGLE  OPEN LOCAL PLAYER HUD PREVIEW",
                          16, accent_r, accent_g, accent_b);
         draw_text_px(renderer, 310, 868, "CIRCLE  BACK", 16, 166, 180, 198);
     }
