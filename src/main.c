@@ -1898,6 +1898,9 @@ static uint64_t ui_signature(void) {
     signature = (signature ^ (uint64_t)(value)) * 1099511628211ULL; \
 } while (0)
     LP_HASH_VALUE(selected_nav);
+    LP_HASH_VALUE(home_focus_zone); LP_HASH_VALUE(header_action_focus); LP_HASH_VALUE(search_open);
+    LP_HASH_VALUE(accent_color_index); LP_HASH_VALUE(background_theme_index); LP_HASH_VALUE(show_fps_counter);
+    for (i = 0; search_query[i]; ++i) LP_HASH_VALUE(search_query[i]);
     LP_HASH_VALUE(content_focus);
     LP_HASH_VALUE(selected_item);
     LP_HASH_VALUE(detail_open);
@@ -1967,10 +1970,13 @@ static void close_settings(void) {
 }
 
 static void open_search(void) {
+    if (manifest_editing) { manifest_editing = 0; SDL_StopTextInput(); }
+    scene = LP_SCENE_MAIN; settings_open = 0; notifications_open = 0; detail_open = 0;
     selected_nav = 1;
     content_focus = 0;
     home_focus_zone = 0;
     selected_item = 0;
+    header_action_focus = -1;
     search_open = 1;
     SDL_StartTextInput();
     repeated_direction = 0;
@@ -2018,6 +2024,13 @@ static int lp_contains_case(const char *text, const char *query) {
 }
 
 static void activate_main_selection(void) {
+    if (header_action_focus >= 0) {
+        int action = header_action_focus; header_action_focus = -1;
+        if (action == 0) open_search();
+        else if (action == 1) notifications_open = 1;
+        else { selected_nav = 4; content_focus = 0; }
+        return;
+    }
     if (detail_open) {
         toggle_selected_watchlist();
         return;
@@ -2231,6 +2244,8 @@ static void handle_dualshock4(void) {
                 selected_nav, content_focus, selected_item);
     }
 
+    if (pressed & ORBIS_PAD_BUTTON_TRIANGLE) { open_search(); return; }
+
     /* L2/R2 are analog triggers on a DS4; detect a deliberate pull once
        per press, independently of the digital shoulder button bits. */
     l2_pressed = state.analogButtons.l2 >= 150 ||
@@ -2305,9 +2320,8 @@ static void handle_dualshock4(void) {
                 if (pressed & ORBIS_PAD_BUTTON_CIRCLE) close_current_view();
             } else {
                 if (direction == -2 || direction == 2)
-                    settings_focus = (settings_focus + (direction < 0 ? 6 : 1)) % 7;
-                if ((direction == -1 || direction == 1) && settings_focus < 5)
-                    toggle_setting(settings_focus, direction);
+                    settings_focus = (settings_focus + (direction < 0 ? 9 : 1)) % 10;
+                if (direction == -1 || direction == 1) toggle_setting(settings_focus, direction);
                 if (pressed & ORBIS_PAD_BUTTON_CROSS)
                     toggle_setting(settings_focus, 0);
                 if (pressed & ORBIS_PAD_BUTTON_CIRCLE) close_settings();
@@ -2400,7 +2414,10 @@ static void handle_dualshock4(void) {
         else if (state.buttons & ORBIS_PAD_BUTTON_RIGHT) direction = 1;
         else direction = horizontal_axis;
         direction = direction_repeat(direction);
-        if (direction) move_nav(direction);
+        if (direction > 0 && selected_nav == NAV_COUNT - 1 && header_action_focus < 0) { header_action_focus = 0; direction_repeat(0); }
+        else if (direction > 0 && header_action_focus >= 0) header_action_focus = (header_action_focus + 1) % 3;
+        else if (direction < 0 && header_action_focus >= 0) { if (header_action_focus == 0) { header_action_focus = -1; selected_nav = NAV_COUNT - 1; } else --header_action_focus; }
+        else if (direction) move_nav(direction);
         else if ((state.buttons & ORBIS_PAD_BUTTON_DOWN) || vertical_axis > 0) {
             content_focus = 1;
             selected_item = 0;
@@ -2412,20 +2429,7 @@ static void handle_dualshock4(void) {
 
     /* Triangle refreshes AniList or opens the local-player HUD from details.
        Square saves a focused title; Options opens Settings and R3 opens alerts. */
-    if (pressed & ORBIS_PAD_BUTTON_TRIANGLE) {
-        if (!detail_open && scene == LP_SCENE_MAIN) {
-            open_search();
-        } else if (detail_open && selected_nav < 3) {
-            scan_local_videos();
-            scene = LP_SCENE_PLAYER;
-            player_paused = 1;
-            player_position = 0;
-        } else {
-            request_anilist_refresh();
-        }
-    }
-    if (pressed & ORBIS_PAD_BUTTON_TOUCH_PAD)
-        open_search();
+    /* The touchpad click is not a navigation input; Triangle is Search. */
 
     if (pressed & ORBIS_PAD_BUTTON_CROSS) {
         activate_main_selection();
@@ -2454,9 +2458,10 @@ static void handle_events(void) {
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
         if (event.type == SDL_QUIT) running = 0;
-        if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT &&
-            event.button.x >= 1530 && event.button.x <= 1630 &&
-            event.button.y >= 12 && event.button.y <= 76) open_search();
+        if (event.type == SDL_MOUSEMOTION || event.type == SDL_MOUSEBUTTONDOWN ||
+            event.type == SDL_MOUSEBUTTONUP || event.type == SDL_MOUSEWHEEL ||
+            event.type == SDL_FINGERDOWN || event.type == SDL_FINGERMOTION ||
+            event.type == SDL_FINGERUP) continue;
         if (event.type == SDL_TEXTINPUT && search_open) {
             size_t used = strlen(search_query);
             size_t incoming = strlen(event.text.text);
@@ -2526,7 +2531,7 @@ static void handle_events(void) {
                         if (manifest_editing) {
                             move_manifest_focus(delta, 1);
                         } else {
-                            settings_focus = (settings_focus + delta + 7) % 7;
+                            settings_focus = (settings_focus + delta + 10) % 10;
                         }
                         break;
                     }
@@ -2535,8 +2540,8 @@ static void handle_events(void) {
                         if (manifest_editing) {
                             move_manifest_focus(
                                 event.key.keysym.sym == SDLK_LEFT ? -1 : 1, 0);
-                        } else if (settings_focus < 5) {
-                            toggle_setting(settings_focus, 0);
+                        } else {
+                            toggle_setting(settings_focus, event.key.keysym.sym == SDLK_LEFT ? -1 : 1);
                         }
                         break;
                     case SDLK_RETURN:
@@ -2592,13 +2597,22 @@ static void handle_events(void) {
                         move_content(event.key.keysym.sym == SDLK_LEFT ? -1 : 1);
                     else if (content_focus && selected_nav == 3)
                         community_tab = event.key.keysym.sym == SDLK_RIGHT ? 1 : 0;
-                    else if (!content_focus)
-                        move_nav(event.key.keysym.sym == SDLK_LEFT ? -1 : 1);
+                    else if (!content_focus) {
+                        int step = event.key.keysym.sym == SDLK_LEFT ? -1 : 1;
+                        if (step > 0 && selected_nav == NAV_COUNT - 1 && header_action_focus < 0) header_action_focus = 0;
+                        else if (header_action_focus >= 0 && step > 0) header_action_focus = (header_action_focus + 1) % 3;
+                        else if (header_action_focus >= 0 && step < 0) { if (header_action_focus == 0) { header_action_focus = -1; selected_nav = NAV_COUNT - 1; } else --header_action_focus; }
+                        else move_nav(step);
+                    }
                     break;
                 case SDLK_UP:
                 case SDLK_DOWN:
                     if (detail_open) break;
-                    if (selected_nav == 0)
+                    if (!content_focus && header_action_focus >= 0 && event.key.keysym.sym == SDLK_DOWN) {
+                        if (header_action_focus == 0) open_search();
+                        else if (header_action_focus == 1) notifications_open = 1;
+                        else selected_nav = 4;
+                    } else if (selected_nav == 0)
                         home_vertical_focus(event.key.keysym.sym == SDLK_UP ? -1 : 1);
                     else if (content_focus)
                         move_content_grid(0, event.key.keysym.sym == SDLK_UP ? -1 : 1);
