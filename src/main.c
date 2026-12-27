@@ -1193,36 +1193,26 @@ static void panel(SDL_Renderer *r, int x, int y, int w, int h,
 
 
 static void toggle_setting(int index, int direction) {
+    int step = direction < 0 ? -1 : 1;
     switch (index) {
         case 0: autoplay_enabled = !autoplay_enabled; break;
         case 1: skip_intro_enabled = !skip_intro_enabled; break;
         case 2: hdr_enabled = !hdr_enabled; break;
         case 3: notifications_enabled = !notifications_enabled; break;
-        case 4:
-            anilist_enabled = !anilist_enabled;
-            if (anilist_enabled) request_anilist_refresh();
-            break;
-        case 5:
-            snprintf(manifest_original, sizeof(manifest_original), "%s",
-                     manifest_url);
-            manifest_key_index = 46;
-            manifest_validation_error = 0;
-            manifest_editing = 1;
-            SDL_StartTextInput();
-            break;
-        case 6:
-            if (anilist_mutex) {
-                SDL_LockMutex(anilist_mutex);
-                clear_cover_cache();
-                SDL_UnlockMutex(anilist_mutex);
-            }
-            clear_panel_cache();
-            request_anilist_refresh();
-            break;
+        case 4: anilist_enabled = !anilist_enabled; if (anilist_enabled) request_anilist_refresh(); break;
+        case 5: accent_color_index = (accent_color_index + step + 6) % 6; apply_theme_colors(); break;
+        case 6: background_theme_index = (background_theme_index + step + 4) % 4; apply_theme_colors(); break;
+        case 7:
+            snprintf(manifest_original, sizeof(manifest_original), "%s", manifest_url);
+            manifest_key_index = 46; manifest_validation_error = 0;
+            manifest_editing = 1; SDL_StartTextInput(); break;
+        case 8:
+            if (anilist_mutex) { SDL_LockMutex(anilist_mutex); clear_cover_cache(); SDL_UnlockMutex(anilist_mutex); }
+            clear_panel_cache(); request_anilist_refresh(); break;
+        case 9: show_fps_counter = !show_fps_counter; break;
         default: return;
     }
-    (void)direction;
-    if (index != 5) save_config();
+    if (index != 7) save_config();
 }
 
 static const char manifest_keyboard[] =
@@ -1332,50 +1322,45 @@ static void draw_profile_picker(SDL_Renderer *renderer) {
 static void draw_settings(SDL_Renderer *renderer) {
     static const char *labels[] = {
         "Autoplay next episode", "Skip opening intros", "HDR preference (SDR output)",
-        "Episode notifications", "AniList metadata", "Custom manifest URL",
-        "Clear cached artwork"
+        "Episode notifications", "AniList metadata", "Accent color", "Background theme",
+        "Custom manifest URL", "Clear cached artwork", "Show FPS counter"
     };
-    const int values[] = {
-        autoplay_enabled, skip_intro_enabled, hdr_enabled,
-        notifications_enabled, anilist_enabled, 0, 0
-    };
+    const int values[] = {autoplay_enabled, skip_intro_enabled, hdr_enabled,
+        notifications_enabled, anilist_enabled, 0, 0, 0, 0, show_fps_counter};
     fill(renderer, 0, 0, SCREEN_W, SCREEN_H, background_r, background_g, background_b);
     draw_text_px(renderer, 64, 72, "Settings", 38, 242, 246, 252);
-    draw_text_px(renderer, 64, 136, "Make LunaPulse feel like home.", 18, 150, 163, 180);
+    draw_text_px(renderer, 64, 136, "Personalize colors and playback preferences.", 18, 150, 163, 180);
     draw_rounded_rect(renderer, 64, 202, 1792, 730, 20, 24, 33, 22);
     draw_text_px(renderer, 112, 244, "PREFERENCES", 16, accent_r, accent_g, accent_b);
-    draw_text_px(renderer, 112, 290, "Choose a setting with UP / DOWN; change it with LEFT / RIGHT or X.",
-                 17, 174, 185, 199);
-    for (int i = 0; i < 7; ++i) {
-        int y = 352 + i * 72;
+    draw_text_px(renderer, 112, 290, "UP / DOWN selects; LEFT / RIGHT changes; X confirms.", 17, 174, 185, 199);
+    for (int i = 0; i < 10; ++i) {
+        int y = 330 + i * 54;
         if (i == settings_focus) {
-            draw_rounded_rect(renderer, 96, y - 12, 1718, 56, 8, 29, 48, 18);
-            draw_rounded_outline(renderer, 96, y - 12, 1718, 56, accent_r, accent_g, accent_b, 18, 2);
+            draw_rounded_rect(renderer, 96, y - 10, 1718, 48, 8, 29, 48, 18);
+            draw_rounded_outline(renderer, 96, y - 10, 1718, 48, accent_r, accent_g, accent_b, 18, 2);
         }
-        draw_text_px(renderer, 132, y, labels[i], 18, 230, 235, 243);
-        if (i < 5) {
-            draw_pill(renderer, 1450, y - 7, 92, 34,
-                      values[i] ? 0 : 40, values[i] ? 91 : 48,
-                      values[i] ? 128 : 60);
-            draw_text_px(renderer, 1473, y + 1, values[i] ? "ON" : "OFF", 15,
-                         values[i] ? 242 : 174, values[i] ? 249 : 185,
-                         values[i] ? 255 : 199);
+        draw_text_px(renderer, 132, y, labels[i], 17, 230, 235, 243);
+        if (i < 5 || i == 9) {
+            draw_pill(renderer, 1450, y - 7, 92, 32, values[i] ? 0 : 40, values[i] ? 91 : 48, values[i] ? 128 : 60);
+            draw_text_px(renderer, 1473, y + 1, values[i] ? "ON" : "OFF", 14,
+                         values[i] ? 242 : 174, values[i] ? 249 : 185, values[i] ? 255 : 199);
         } else if (i == 5) {
-            draw_text_px(renderer, 620, y, manifest_url, 16, 170, 183, 199);
-            draw_text_px(renderer, 1460, y, manifest_editing ? "EDITING" : "EDIT",
-                         16, accent_r, accent_g, accent_b);
-        } else {
-            draw_text_px(renderer, 1460, y, "CLEAR", 16, accent_r, accent_g, accent_b);
+            draw_text_px(renderer, 1350, y, accent_color_names[accent_color_index], 16, accent_r, accent_g, accent_b);
+        } else if (i == 6) {
+            draw_text_px(renderer, 1350, y, background_theme_names[background_theme_index], 16, 220, 228, 239);
+        } else if (i == 7) {
+            draw_text_px(renderer, 620, y, manifest_url, 15, 170, 183, 199);
+            draw_text_px(renderer, 1460, y, manifest_editing ? "EDITING" : "EDIT", 15, accent_r, accent_g, accent_b);
+        } else if (i == 8) {
+            draw_text_px(renderer, 1460, y, "CLEAR", 15, accent_r, accent_g, accent_b);
         }
     }
-    draw_text_px(renderer, 112, 872, "Config: /data/LunaPulse/config.json     O  BACK",
-                 15, 132, 148, 166);
+    draw_text_px(renderer, 112, 872, "Config: /data/LunaPulse/config.json     O  BACK", 15, 132, 148, 166);
     if (manifest_editing) {
         draw_rounded_rect(renderer, 880, 315, 850, 530, background_r, background_g, background_b, 22);
         draw_text_px(renderer, 920, 342, "ON-SCREEN URL KEYBOARD", 17, accent_r, accent_g, accent_b);
         for (int i = 0; i < (int)strlen(manifest_keyboard); ++i) {
-            int x = 920 + (i % 10) * 76;
-            int y = 390 + (i / 10) * 64;
+            int x = 920 + (i % 10) * 76, y = 390 + (i / 10) * 64;
             if (i == manifest_key_index) {
                 draw_rounded_rect(renderer, x - 6, y - 6, 62, 46, 8, 29, 48, 14);
                 draw_rounded_outline(renderer, x - 6, y - 6, 62, 46, accent_r, accent_g, accent_b, 14, 2);
@@ -1385,16 +1370,15 @@ static void draw_settings(SDL_Renderer *renderer) {
         }
         static const char *actions[] = {"DEL", "SAVE", "CANCEL"};
         for (int i = 0; i < 3; ++i) {
-            int index = 45 + i;
-            int x = 920 + (i * 230);
-            int y = 780;
+            int index = 45 + i, x = 920 + i * 230, y = 780;
             if (manifest_key_index == index)
                 draw_rounded_outline(renderer, x - 8, y - 8, 190, 48, accent_r, accent_g, accent_b, 20, 2);
-            draw_text_px(renderer, x + 24, y + 4, actions[i], 16, 230, 235, 243);
+            draw_text_px(renderer, x + 20, y + 6, actions[i], 16, 230, 235, 243);
         }
+        if (manifest_validation_error)
+            draw_text_px(renderer, 920, 820, "URL must begin with http:// or https://", 15, 255, 120, 120);
     }
 }
-
 
 static void draw_notifications(SDL_Renderer *renderer) {
     draw_rounded_rect(renderer, 1080, 92, 776, 860, background_r, background_g, background_b, 24);
