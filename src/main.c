@@ -1543,6 +1543,13 @@ static size_t cover_slot_for_media(int media_id) {
 }
 
 
+static void draw_fps_overlay(SDL_Renderer *renderer) {
+    if (show_fps_counter) {
+        char label[32]; snprintf(label, sizeof(label), "FPS: %d", debug_fps);
+        draw_text_px(renderer, 18, 18, label, 14, 160, 170, 185);
+    }
+}
+
 static void draw_ui(SDL_Renderer *renderer) {
     int home_catalog_ready = 0;
     int home_season_ready = 0;
@@ -1551,18 +1558,9 @@ static void draw_ui(SDL_Renderer *renderer) {
     int home_catalog_error = 0;
     cover_decode_budget = 1;
 
-    if (scene == LP_SCENE_PROFILE_PICKER) {
-        draw_profile_picker(renderer);
-        return;
-    }
-    if (scene == LP_SCENE_PLAYER) {
-        draw_player(renderer);
-        return;
-    }
-    if (settings_open) {
-        draw_settings(renderer);
-        return;
-    }
+    if (scene == LP_SCENE_PROFILE_PICKER) { draw_profile_picker(renderer); draw_fps_overlay(renderer); return; }
+    if (scene == LP_SCENE_PLAYER) { draw_player(renderer); draw_fps_overlay(renderer); return; }
+    if (settings_open) { draw_settings(renderer); draw_fps_overlay(renderer); return; }
 
     if (anilist_mutex) {
         SDL_LockMutex(anilist_mutex);
@@ -1882,12 +1880,11 @@ static void draw_ui(SDL_Renderer *renderer) {
     }
 
     if (notifications_open) draw_notifications(renderer);
-
-    /* No FPS/debug text is drawn in the normal television UI. */
-    draw_rounded_rect(renderer, 0, 1000, SCREEN_W, 80, background_r, background_g, background_b, 0);
-    draw_text_px(renderer, 64, 1022,
-                 "X  SELECT     O  BACK     TRIANGLE  REFRESH     OPTIONS  SETTINGS     L1 / R1  SWITCH TAB",
-                 14, 142, 154, 174);
+    draw_rounded_rect(renderer, 0, 1038, SCREEN_W, 42, background_r, background_g, background_b, 0);
+    draw_text_px(renderer, 64, 1048,
+                 "X  SELECT     O  BACK     TRIANGLE  SEARCH     OPTIONS  SETTINGS     L1 / R1  SWITCH TAB",
+                 12, 142, 154, 174);
+    draw_fps_overlay(renderer);
 }
 
 static uint64_t ui_signature(void) {
@@ -1900,6 +1897,7 @@ static uint64_t ui_signature(void) {
     LP_HASH_VALUE(selected_nav);
     LP_HASH_VALUE(home_focus_zone); LP_HASH_VALUE(header_action_focus); LP_HASH_VALUE(search_open);
     LP_HASH_VALUE(accent_color_index); LP_HASH_VALUE(background_theme_index); LP_HASH_VALUE(show_fps_counter);
+    if (show_fps_counter) LP_HASH_VALUE(debug_fps);
     for (i = 0; search_query[i]; ++i) LP_HASH_VALUE(search_query[i]);
     LP_HASH_VALUE(content_focus);
     LP_HASH_VALUE(selected_item);
@@ -2754,6 +2752,9 @@ int main(int argc, char **argv) {
         Uint32 last_heartbeat = SDL_GetTicks();
         unsigned int frame_count = 0;
         unsigned int startup_frame = 0;
+        Uint32 last_clock_tick = SDL_GetTicks();
+        Uint32 fps_window_start = last_clock_tick;
+        unsigned int fps_window_frames = 0;
         Uint64 next_frame = SDL_GetPerformanceCounter();
         Uint64 frame_ticks = SDL_GetPerformanceFrequency() / 60;
         uint64_t last_ui_signature = UINT64_MAX;
@@ -2776,15 +2777,26 @@ int main(int argc, char **argv) {
             }
             handle_events();
             handle_dualshock4();
+            ++fps_window_frames;
+            if (show_fps_counter && SDL_GetTicks() - fps_window_start >= 1000) {
+                Uint32 elapsed = SDL_GetTicks() - fps_window_start;
+                debug_fps = elapsed ? (int)(fps_window_frames * 1000u / elapsed) : 0;
+                fps_window_frames = 0;
+                fps_window_start = SDL_GetTicks();
+            }
             current_ui_signature = ui_signature();
+            needs_redraw = (current_ui_signature != last_ui_signature || startup_frame <= 3);
+            if (SDL_GetTicks() - last_clock_tick >= 1000) {
+                last_clock_tick = SDL_GetTicks();
+                needs_redraw = 1;
+            }
             if (startup_frame <= 3) {
                 char checkpoint[48];
                 snprintf(checkpoint, sizeof(checkpoint),
                          "FRAME %u: render", startup_frame);
                 lp_boot_log(checkpoint);
             }
-            if (current_ui_signature != last_ui_signature ||
-                startup_frame <= 3) {
+            if (needs_redraw) {
                 draw_ui(renderer);
                 SDL_RenderPresent(renderer);
                 /* The software renderer draws to the window surface. Present
@@ -2800,6 +2812,7 @@ int main(int argc, char **argv) {
                     lp_boot_log(checkpoint);
                 }
                 last_ui_signature = current_ui_signature;
+                needs_redraw = 0;
             } else if (startup_frame <= 3) {
                 char checkpoint[64];
                 snprintf(checkpoint, sizeof(checkpoint),
