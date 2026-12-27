@@ -85,6 +85,7 @@ typedef struct {
     SDL_Texture *texture;
 } CoverSlot;
 static CoverSlot cover_slots[ANILIST_RESULT_CAP * 2 + 1];
+static unsigned int cover_decode_budget = 1;
 static int pad_handle = -1;
 static int32_t pad_user_id = ORBIS_USER_SERVICE_USER_ID_INVALID;
 static Uint32 pad_retry_at = 0;
@@ -113,7 +114,7 @@ static uint32_t panel_cache_clock;
 static void clear_panel_cache(void);
 static void clear_cover_cache(void);
 static void request_anilist_refresh(void);
-static void lp_boot_log(const char *step);
+void lp_boot_log(const char *step);
 static void lp_boot_log_close(void);
 static int render_copy_clipped(SDL_Renderer *renderer, SDL_Texture *texture,
                                const SDL_Rect *source,
@@ -325,7 +326,7 @@ static void lp_log_output(void *userdata, int category,
     fflush(file);
 }
 
-static void lp_boot_log(const char *step) {
+void lp_boot_log(const char *step) {
     int locked = 0;
     if (!lp_log_file || !step) return;
     if (boot_log_mutex) {
@@ -494,6 +495,7 @@ static int text_pixel_size(int scale) {
 static void draw_text(SDL_Renderer *renderer, int x, int y,
                       const char *text, int scale,
                       Uint8 red, Uint8 green, Uint8 blue) {
+    if (!renderer || !text) return;
     (void)lp_font_draw(renderer, x, y, text, text_pixel_size(scale),
                        red, green, blue);
 }
@@ -739,6 +741,57 @@ static void toggle_selected_watchlist(void) {
     }
 }
 
+static int publish_downloaded_cover(const char *url, size_t slot,
+                                     const char *kind, size_t item_index) {
+    uint8_t *transfer_buffer, *owned_buffer;
+    size_t image_size = 0;
+    int result;
+    char crumb[128];
+    if (!url || !url[0] || slot >= sizeof(cover_slots) / sizeof(cover_slots[0]))
+        return -1;
+    snprintf(crumb, sizeof(crumb), "ARTWORK: %s[%u] download begin",
+             kind, (unsigned int)item_index);
+    lp_boot_log(crumb);
+    transfer_buffer = (uint8_t *)malloc(LP_COVER_MAX_BYTES);
+    if (!transfer_buffer) {
+        lp_boot_log("ARTWORK: transfer buffer allocation failed");
+        return -2;
+    }
+    result = anilist_fetch_cover(url, transfer_buffer, LP_COVER_MAX_BYTES,
+                                 &image_size);
+    snprintf(crumb, sizeof(crumb),
+             "ARTWORK: %s[%u] download end result=%d bytes=%u",
+             kind, (unsigned int)item_index, result, (unsigned int)image_size);
+    lp_boot_log(crumb);
+    if (result != 0 || image_size == 0 || image_size > LP_COVER_MAX_BYTES) {
+        free(transfer_buffer);
+        return result ? result : -3;
+    }
+    /* Use an exact-size handoff allocation; avoid realloc fragmentation on PS4. */
+    owned_buffer = (uint8_t *)malloc(image_size);
+    if (!owned_buffer) {
+        free(transfer_buffer);
+        lp_boot_log("ARTWORK: exact-size handoff allocation failed");
+        return -4;
+    }
+    memcpy(owned_buffer, transfer_buffer, image_size);
+    free(transfer_buffer);
+    if (SDL_LockMutex(anilist_mutex) != 0) {
+        free(owned_buffer);
+        lp_boot_log("ARTWORK: catalog mutex lock failed at handoff");
+        return -5;
+    }
+    free(cover_slots[slot].bytes);
+    cover_slots[slot].bytes = owned_buffer;
+    cover_slots[slot].length = image_size;
+    ++anilist_revision;
+    SDL_UnlockMutex(anilist_mutex);
+    snprintf(crumb, sizeof(crumb), "ARTWORK: %s[%u] bytes published slot=%u",
+             kind, (unsigned int)item_index, (unsigned int)slot);
+    lp_boot_log(crumb);
+    return 0;
+}
+
 static int anilist_worker(void *unused) {
     typedef struct {
         char response[ANILIST_RESPONSE_CAP];
@@ -761,11 +814,8 @@ static int anilist_worker(void *unused) {
             ++anilist_revision;
             SDL_UnlockMutex(anilist_mutex);
         }
-        SDL_Log("AniList worker: unable to allocate bounded catalog buffers");
         return 0;
     }
-    /* This worker owns only bounded network/JSON buffers and cover bytes.
-       Texture decoding and all renderer calls stay on the main thread. */
     SDL_Log("AniList worker: started");
     lp_boot_log("WORKER: initializing checked HTTPS modules");
     result = anilist_network_init();
@@ -773,11 +823,8 @@ static int anilist_worker(void *unused) {
         lp_boot_log("WORKER: fetching catalog JSON");
         result = anilist_fetch_catalog(data->response, sizeof(data->response),
                                        &response_size);
-    } else {
-        lp_boot_log("WORKER: HTTPS initialization failed");
     }
-    if (result == 0)
-    {
+    if (result == 0) {
         lp_boot_log("WORKER: parsing catalog JSON");
         result = anilist_parse_catalog(
             data->response, response_size,
@@ -801,82 +848,22 @@ static int anilist_worker(void *unused) {
     anilist_error = result;
     ++anilist_revision;
     SDL_UnlockMutex(anilist_mutex);
-    SDL_Log("AniList catalog request/parse finished: result=%d trending=%u seasonal=%u schedule=%u",
+    SDL_Log("AniList catalog published: result=%d trending=%u seasonal=%u schedule=%u",
             result, (unsigned int)parsed_count, (unsigned int)season_count,
             (unsigned int)schedule_count);
     lp_boot_log("WORKER: catalog state published");
 
-    /* Fetch artwork in the worker; decode it lazily on the render thread. */
     if (result == 0) {
-        for (size_t i = 0; i < parsed_count && i < ANILIST_RESULT_CAP; ++i) {
-            uint8_t *buffer;
-            size_t image_size = 0;
-            if (!data->trending[i].cover_url[0]) continue;
-            buffer = (uint8_t *)malloc(LP_COVER_MAX_BYTES);
-            if (!buffer) continue;
-            if (anilist_fetch_cover(data->trending[i].cover_url, buffer,
-                                    LP_COVER_MAX_BYTES, &image_size) == 0 &&
-                image_size > 0) {
-                uint8_t *smaller = (uint8_t *)realloc(buffer, image_size);
-                if (smaller) buffer = smaller;
-                if (SDL_LockMutex(anilist_mutex) != 0) {
-                    free(buffer);
-                    continue;
-                }
-                cover_slots[i].bytes = buffer;
-                cover_slots[i].length = image_size;
-                ++anilist_revision;
-                SDL_UnlockMutex(anilist_mutex);
-            } else {
-                free(buffer);
-            }
-        }
-        for (size_t i = 0; i < season_count && i < ANILIST_RESULT_CAP; ++i) {
-            uint8_t *buffer;
-            size_t image_size = 0;
-            if (!data->seasonal[i].cover_url[0]) continue;
-            buffer = (uint8_t *)malloc(LP_COVER_MAX_BYTES);
-            if (!buffer) continue;
-            if (anilist_fetch_cover(data->seasonal[i].cover_url, buffer,
-                                    LP_COVER_MAX_BYTES, &image_size) == 0 &&
-                image_size > 0) {
-                uint8_t *smaller = (uint8_t *)realloc(buffer, image_size);
-                if (smaller) buffer = smaller;
-                if (SDL_LockMutex(anilist_mutex) != 0) {
-                    free(buffer);
-                    continue;
-                }
-                cover_slots[ANILIST_RESULT_CAP + i].bytes = buffer;
-                cover_slots[ANILIST_RESULT_CAP + i].length = image_size;
-                ++anilist_revision;
-                SDL_UnlockMutex(anilist_mutex);
-            } else {
-                free(buffer);
-            }
-        }
+        for (size_t i = 0; i < parsed_count && i < ANILIST_RESULT_CAP; ++i)
+            (void)publish_downloaded_cover(data->trending[i].cover_url, i,
+                                           "TRENDING", i);
+        for (size_t i = 0; i < season_count && i < ANILIST_RESULT_CAP; ++i)
+            (void)publish_downloaded_cover(data->seasonal[i].cover_url,
+                                           ANILIST_RESULT_CAP + i, "SEASONAL", i);
         if (parsed_count > 0) {
-            const char *hero_url = data->trending[0].banner_url[0]
+            const char *hero = data->trending[0].banner_url[0]
                 ? data->trending[0].banner_url : data->trending[0].cover_url;
-            uint8_t *banner = hero_url[0]
-                ? (uint8_t *)malloc(LP_COVER_MAX_BYTES) : NULL;
-            size_t banner_size = 0;
-            if (banner && anilist_fetch_cover(hero_url, banner,
-                                               LP_COVER_MAX_BYTES,
-                                               &banner_size) == 0 &&
-                banner_size > 0) {
-                uint8_t *smaller = (uint8_t *)realloc(banner, banner_size);
-                if (smaller) banner = smaller;
-                if (SDL_LockMutex(anilist_mutex) == 0) {
-                    cover_slots[ANILIST_HERO_SLOT].bytes = banner;
-                    cover_slots[ANILIST_HERO_SLOT].length = banner_size;
-                    ++anilist_revision;
-                    SDL_UnlockMutex(anilist_mutex);
-                } else {
-                    free(banner);
-                }
-            } else {
-                free(banner);
-            }
+            (void)publish_downloaded_cover(hero, ANILIST_HERO_SLOT, "HERO", 0);
         }
     }
     if (SDL_LockMutex(anilist_mutex) != 0) {
@@ -885,6 +872,7 @@ static int anilist_worker(void *unused) {
         return 0;
     }
     anilist_loading = 0;
+    ++anilist_revision;
     SDL_UnlockMutex(anilist_mutex);
     free(data);
     lp_boot_log("WORKER: finished");
@@ -907,16 +895,34 @@ static void clear_cover_cache(void) {
 /* Called while draw_ui owns anilist_mutex, so the worker cannot replace
    this slot during decode or texture presentation. */
 static void draw_cached_cover(SDL_Renderer *renderer, size_t index,
-                              int x, int y, int width, int height) {
-    SDL_Rect destination = {x, y, width, height};
-    if (!cover_slots[index].texture && cover_slots[index].bytes) {
-        cover_slots[index].texture = lp_image_texture_from_memory(
+                               int x, int y, int width, int height) {
+    SDL_Rect destination;
+    if (!renderer || width <= 0 || height <= 0 ||
+        index >= sizeof(cover_slots) / sizeof(cover_slots[0]))
+        return;
+    destination = (SDL_Rect){x, y, width, height};
+    if (!cover_slots[index].texture && cover_slots[index].bytes &&
+        cover_decode_budget > 0) {
+        char crumb[112];
+        SDL_Texture *created;
+        snprintf(crumb, sizeof(crumb), "RENDER: decode slot=%u bytes=%u begin",
+                 (unsigned int)index, (unsigned int)cover_slots[index].length);
+        lp_boot_log(crumb);
+        --cover_decode_budget;
+        created = lp_image_texture_from_memory(
             renderer, cover_slots[index].bytes, cover_slots[index].length,
-            index == ANILIST_HERO_SLOT ? 1920 : 512,
-            512);
+            index == ANILIST_HERO_SLOT ? 1920 : 512, 512);
+        cover_slots[index].texture = created;
         free(cover_slots[index].bytes);
         cover_slots[index].bytes = NULL;
         cover_slots[index].length = 0;
+        ++anilist_revision;
+        snprintf(crumb, sizeof(crumb), "RENDER: texture slot=%u %s",
+                 (unsigned int)index, created ? "created" : "FAILED");
+        lp_boot_log(crumb);
+        if (!created)
+            SDL_Log("LunaPulse: artwork slot %u failed: %s",
+                    (unsigned int)index, SDL_GetError());
     }
     if (cover_slots[index].texture) {
         int texture_w = 0, texture_h = 0;
@@ -1429,7 +1435,7 @@ static void poster_card(SDL_Renderer *r, int x, int y, int w, int h,
                         int index, size_t cover_index, int selected,
                         const char *title) {
     char live_title[ANILIST_TITLE_CAP];
-    const char *display_title = title;
+    const char *display_title = title ? title : "";
     draw_poster_fallback(r, x, y, w, h, index);
     if (cover_index < ANILIST_HERO_SLOT && anilist_mutex) {
         SDL_LockMutex(anilist_mutex);
@@ -1477,6 +1483,7 @@ static size_t cover_slot_for_media(int media_id) {
 }
 
 static void draw_ui(SDL_Renderer *renderer) {
+    cover_decode_budget = 1;
     int home_catalog_ready = 0;
     int home_season_ready = 0;
     int home_schedule_ready = 0;
