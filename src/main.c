@@ -2830,8 +2830,9 @@ static void draw_ui(SDL_Renderer *renderer) {
                 }
                 if (visible_index == 0) {
                     draw_text_px(renderer, 64, search_open ? 426 : 366,
-                                 search_query[0] ? "No anime match that search. Try another title." :
-                                 "No anime titles are available yet.",
+                                 !browse_search_query_is_empty(search_query)
+                                     ? "No anime match that search. Try another title."
+                                     : "No anime titles are available yet.",
                                  18, 174, 185, 199);
                 }
             }
@@ -3380,11 +3381,20 @@ static int lp_contains_case(const char *text, const char *query) {
     return 0;
 }
 
+static int browse_search_query_is_empty(const char *query) {
+    if (!query) return 1;
+    while (*query) {
+        if (!isspace((unsigned char)*query)) return 0;
+        ++query;
+    }
+    return 1;
+}
+
 static int browse_media_matches_search(const AnilistMedia *media, const char *query) {
     char normalized[96];
     size_t start = 0, end, length;
     if (!media) return 0;
-    if (!query) return 1;
+    if (browse_search_query_is_empty(query)) return 1;
 
     /* Ignore accidental spaces around a search term. Keep the displayed
        input unchanged; normalize only the text used for matching. */
@@ -3392,7 +3402,6 @@ static int browse_media_matches_search(const AnilistMedia *media, const char *qu
     end = strlen(query);
     while (end > start && isspace((unsigned char)query[end - 1])) --end;
     length = end - start;
-    if (length == 0) return 1;
     if (length >= sizeof(normalized)) length = sizeof(normalized) - 1;
     memcpy(normalized, query + start, length);
     normalized[length] = '\0';
