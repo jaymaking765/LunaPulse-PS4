@@ -101,6 +101,7 @@ static int trending_page_loading = 0;
 static int trending_page_exhausted = 0;
 static int trending_page_next = 2;
 static int trending_page_error = 0;
+static Uint32 trending_page_retry_after = 0;
 static int banner_loading = 0;
 static int banner_requested_id = -1;
 static int banner_display_id = -1;
@@ -1409,13 +1410,17 @@ static int trending_page_worker(void *opaque)
             anilist_count >= ANILIST_RESULT_CAP)
             trending_page_exhausted = 1;
         trending_page_error = 0;
+        trending_page_retry_after = 0;
         ++anilist_revision;
         SDL_UnlockMutex(anilist_mutex);
     } else {
         if (result == 0) result = -1;
         if (SDL_LockMutex(anilist_mutex) == 0) {
             trending_page_error = result;
-            trending_page_exhausted = 1;
+            /* A failed request is not proof that AniList has no more pages.
+               Keep pagination retryable, but back off to avoid per-frame loops. */
+            trending_page_exhausted = 0;
+            trending_page_retry_after = SDL_GetTicks() + 5000;
             SDL_UnlockMutex(anilist_mutex);
         }
     }
@@ -1441,6 +1446,7 @@ static int trending_page_worker(void *opaque)
 static void maybe_request_trending_page(void)
 {
     int should_start = 0, loading = 0, exhausted = 0;
+    Uint32 retry_after = 0;
     size_t count = 0;
     if (selected_nav != 1 || scene != LP_SCENE_MAIN || !anilist_mutex)
         return;
@@ -1460,7 +1466,10 @@ static void maybe_request_trending_page(void)
     count = anilist_count;
     loading = trending_page_loading || anilist_loading;
     exhausted = trending_page_exhausted;
-    if (!loading && !exhausted && count >= ANILIST_INITIAL_RESULT_CAP &&
+    retry_after = trending_page_retry_after;
+    if (!loading && !exhausted &&
+        (retry_after == 0 || (Sint32)(SDL_GetTicks() - retry_after) >= 0) &&
+        count >= ANILIST_INITIAL_RESULT_CAP &&
         count < ANILIST_RESULT_CAP && selected_item >= 0 &&
         (size_t)selected_item < count &&
         (size_t)selected_item + 8 >= count) {
@@ -1477,6 +1486,7 @@ static void maybe_request_trending_page(void)
             if (SDL_LockMutex(anilist_mutex) == 0) {
                 trending_page_loading = 0;
                 trending_page_error = -201;
+                trending_page_retry_after = SDL_GetTicks() + 5000;
                 SDL_UnlockMutex(anilist_mutex);
             }
             return;
@@ -1488,6 +1498,7 @@ static void maybe_request_trending_page(void)
             if (SDL_LockMutex(anilist_mutex) == 0) {
                 trending_page_loading = 0;
                 trending_page_error = -200;
+                trending_page_retry_after = SDL_GetTicks() + 5000;
                 SDL_UnlockMutex(anilist_mutex);
             }
         }
@@ -1539,6 +1550,7 @@ static void request_anilist_refresh(void) {
         trending_page_next = 2;
         trending_page_exhausted = 0;
         trending_page_error = 0;
+        trending_page_retry_after = 0;
         banner_loading = 0;
         banner_requested_id = -1;
         banner_display_id = -1;
