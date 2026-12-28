@@ -3732,7 +3732,10 @@ static void handle_dualshock4(void) {
                 pad_state_initialized = 0;
                 previous_pad_buttons = 0;
                 previous_l2_pressed = previous_r2_pressed = 0;
+                browse_trigger_pending = 0;
+                browse_trigger_pending_at = 0;
                 repeated_direction = 0;
+                direction_repeat_at = 0;
                 SDL_Log("Controller reconnected after %u failed retry attempt(s)",
                         pad_reconnect_attempts);
                 pad_reconnect_attempts = 0;
@@ -3761,6 +3764,8 @@ static void handle_dualshock4(void) {
             pad_state_initialized = 0;
             previous_pad_buttons = 0;
             previous_l2_pressed = previous_r2_pressed = 0;
+            browse_trigger_pending = 0;
+            browse_trigger_pending_at = 0;
             repeated_direction = 0;
             direction_repeat_at = 0;
             return;
