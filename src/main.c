@@ -4384,8 +4384,10 @@ static void handle_events(void) {
             if (notifications_open) {
                 if (event.key.keysym.sym == SDLK_ESCAPE ||
                     event.key.keysym.sym == SDLK_RETURN ||
-                    event.key.keysym.sym == SDLK_BACKSPACE)
+                    event.key.keysym.sym == SDLK_BACKSPACE) {
                     notifications_open = 0;
+                    direction_repeat(0);
+                }
                 continue;
             }
             if (search_open) {
