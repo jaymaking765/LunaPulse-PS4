@@ -4157,26 +4157,30 @@ static void handle_dualshock4(void) {
         direction_repeat(0);
     }
 }
-/* Keep Browse focus on a visible result whenever the live search text changes. */
+/* Keep Browse focus on the first visible result in the active filtered/sorted order. */
 static void reset_browse_search_selection(void) {
     if (selected_nav != 1) return;
     selected_item = 0;
     browse_scroll_y = 0;
-    if ((browse_search_query_is_empty(search_query) && browse_media_type_filter == 0 && browse_genre_filter < 0 && browse_year_filter < 0) || !anilist_mutex) return;
+    if ((browse_search_query_is_empty(search_query) &&
+         browse_media_type_filter == 0 && browse_genre_filter < 0 &&
+         browse_year_filter < 0 && browse_sort_mode == 0) || !anilist_mutex)
+        return;
     if (SDL_LockMutex(anilist_mutex) != 0) return;
     {
         size_t total = anilist_count + seasonal_count;
+        int ordered[ANILIST_BROWSE_CAP];
+        int ordered_count = 0;
         if (total > ANILIST_BROWSE_CAP)
             total = ANILIST_BROWSE_CAP;
         for (size_t i = 0; i < total; ++i) {
-            const AnilistMedia *media = i < anilist_count
-                ? &anilist_items[i]
-                : &seasonal_items[i - anilist_count];
-            if (browse_media_matches_filters(media, search_query)) {
-                selected_item = (int)i;
-                break;
-            }
+            const AnilistMedia *media = browse_media_at((int)i);
+            if (browse_media_matches_filters(media, search_query))
+                ordered[ordered_count++] = (int)i;
         }
+        browse_sort_indices(ordered, ordered_count);
+        if (ordered_count > 0)
+            selected_item = ordered[0];
     }
     SDL_UnlockMutex(anilist_mutex);
 }
