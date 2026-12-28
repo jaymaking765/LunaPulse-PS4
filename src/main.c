@@ -818,68 +818,46 @@ static void toggle_selected_watchlist(void) {
 static int publish_downloaded_cover(const char *url, size_t slot,
                                      const char *kind, size_t item_index,
                                      int media_id, size_t max_bytes) {
-    uint8_t *transfer_buffer = NULL, *owned_buffer = NULL;
+    uint8_t *transfer_buffer = NULL;
+    uint8_t *owned_buffer = NULL;
     size_t image_size = 0;
-    int result = 0;
+    int result;
     char crumb[128];
 
-    if (!url || !url[0] || slot >= sizeof(cover_slots) / sizeof(cover_slots[0]))
+    (void)media_id; /* Artwork is intentionally RAM-only; never write cover files. */
+    if (!url || !url[0] ||
+        slot >= sizeof(cover_slots) / sizeof(cover_slots[0]))
         return -1;
 
-    /* Posters use the media ID as a stable disk-cache key. The hero banner
-       deliberately bypasses this poster cache so a banner can never overwrite
-       the same anime's 2:3 cover image. Disk I/O stays outside the mutex. */
-    if (media_id > 0) {
-        result = lp_image_cache_read_disk(media_id, &owned_buffer, &image_size);
-        if (result == 1) {
-            snprintf(crumb, sizeof(crumb),
-                     "ARTWORK: %s[%u] disk cache hit bytes=%u",
-                     kind, (unsigned int)item_index, (unsigned int)image_size);
-            lp_boot_log(crumb);
-        } else {
-            if (result < 0)
-                lp_boot_log("ARTWORK: disk cache read failed; downloading");
-            owned_buffer = NULL;
-            image_size = 0;
-        }
+    snprintf(crumb, sizeof(crumb), "ARTWORK: %s[%u] RAM fetch begin",
+             kind, (unsigned int)item_index);
+    lp_boot_log(crumb);
+    if (max_bytes == 0) max_bytes = LP_COVER_MAX_BYTES;
+    transfer_buffer = (uint8_t *)malloc(max_bytes);
+    if (!transfer_buffer) {
+        lp_boot_log("ARTWORK: RAM transfer buffer allocation failed");
+        return -2;
     }
 
-    if (!owned_buffer) {
-        snprintf(crumb, sizeof(crumb), "ARTWORK: %s[%u] download begin",
-                 kind, (unsigned int)item_index);
-        lp_boot_log(crumb);
-        if (max_bytes == 0) max_bytes = LP_COVER_MAX_BYTES;
-        transfer_buffer = (uint8_t *)malloc(max_bytes);
-        if (!transfer_buffer) {
-            lp_boot_log("ARTWORK: transfer buffer allocation failed");
-            return -2;
-        }
-        result = anilist_fetch_cover(url, transfer_buffer, max_bytes,
-                                     &image_size);
-        snprintf(crumb, sizeof(crumb),
-                 "ARTWORK: %s[%u] download end result=%d bytes=%u",
-                 kind, (unsigned int)item_index, result, (unsigned int)image_size);
-        lp_boot_log(crumb);
-        if (result != 0 || image_size == 0 || image_size > max_bytes) {
-            free(transfer_buffer);
-            return result ? result : -3;
-        }
-
-        /* Persist the untouched JPEG/PNG payload before handing it to SDL. */
-        if (media_id > 0 &&
-            lp_image_cache_write_disk(media_id, transfer_buffer, image_size) != 0)
-            lp_boot_log("ARTWORK: disk cache write failed; using RAM copy");
-
-        /* Use an exact-size handoff allocation; avoid realloc fragmentation on PS4. */
-        owned_buffer = (uint8_t *)malloc(image_size);
-        if (!owned_buffer) {
-            free(transfer_buffer);
-            lp_boot_log("ARTWORK: exact-size handoff allocation failed");
-            return -4;
-        }
-        memcpy(owned_buffer, transfer_buffer, image_size);
+    result = anilist_fetch_cover(url, transfer_buffer, max_bytes, &image_size);
+    snprintf(crumb, sizeof(crumb),
+             "ARTWORK: %s[%u] RAM fetch end result=%d bytes=%u",
+             kind, (unsigned int)item_index, result, (unsigned int)image_size);
+    lp_boot_log(crumb);
+    if (result != 0 || image_size == 0 || image_size > max_bytes) {
         free(transfer_buffer);
+        return result ? result : -3;
     }
+
+    /* Transfer only the exact payload to the render thread; no filesystem cache. */
+    owned_buffer = (uint8_t *)malloc(image_size);
+    if (!owned_buffer) {
+        free(transfer_buffer);
+        lp_boot_log("ARTWORK: exact-size RAM handoff allocation failed");
+        return -4;
+    }
+    memcpy(owned_buffer, transfer_buffer, image_size);
+    free(transfer_buffer);
 
     if (SDL_LockMutex(anilist_mutex) != 0) {
         free(owned_buffer);
@@ -892,7 +870,7 @@ static int publish_downloaded_cover(const char *url, size_t slot,
     ++anilist_revision;
     SDL_UnlockMutex(anilist_mutex);
 
-    snprintf(crumb, sizeof(crumb), "ARTWORK: %s[%u] bytes published slot=%u",
+    snprintf(crumb, sizeof(crumb), "ARTWORK: %s[%u] RAM bytes published slot=%u",
              kind, (unsigned int)item_index, (unsigned int)slot);
     lp_boot_log(crumb);
     return 0;
@@ -2993,9 +2971,10 @@ static void handle_dualshock4(void) {
        views use vertical list movement. In the header, left/right changes tabs. */
     if (selected_nav == 0 && !detail_open) {
         horizontal_axis = stick_axis(state.leftStick.x);
-        if (!horizontal_axis) horizontal_axis = stick_axis(state.rightStick.x);
+        /* Home navigation reads the left stick only. Mixing the right stick
+           into focus movement made small camera-stick drift move the page
+           between vertical focus zones while the user was scrolling. */
         vertical_axis = stick_axis(state.leftStick.y);
-        if (!vertical_axis) vertical_axis = stick_axis(state.rightStick.y);
         if (state.buttons & ORBIS_PAD_BUTTON_LEFT) direction = -1;
         else if (state.buttons & ORBIS_PAD_BUTTON_RIGHT) direction = 1;
         else if (state.buttons & ORBIS_PAD_BUTTON_UP) direction = -2;
