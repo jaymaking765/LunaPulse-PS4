@@ -35,6 +35,13 @@ static int browse_scroll_y = 0;
 static int search_open = 0;
 static char search_query[96];
 static int browse_media_type_filter = 0; /* 0=ALL, 1=TV, 2=MOVIE, 3=OVA, 4=ONA, 5=SPECIAL */
+static int browse_genre_filter = -1; /* -1=ALL; otherwise index into browse_genres */
+static const char *browse_genres[] = {
+    "Action", "Adventure", "Comedy", "Drama", "Fantasy", "Horror",
+    "Mystery", "Psychological", "Romance", "Sci-Fi", "Slice of Life",
+    "Sports", "Supernatural", "Thriller", "Mecha", "Music"
+};
+#define BROWSE_GENRE_COUNT ((int)(sizeof(browse_genres) / sizeof(browse_genres[0])))
 static int selected_item = 0;
 static int detail_open = 0;
 static int settings_open = 0;
@@ -1646,7 +1653,7 @@ static void move_content_grid(int dx, int dy) {
     /* Browse selection stores catalog indices, but search lays out only
        matching cards. Navigate that filtered list so hidden titles cannot
        consume controller moves or leave the focus outline off-screen. */
-    if (selected_nav == 1 && (!browse_search_query_is_empty(search_query) || browse_media_type_filter != 0) && anilist_mutex) {
+    if (selected_nav == 1 && (!browse_search_query_is_empty(search_query) || browse_media_type_filter != 0 || browse_genre_filter >= 0) && anilist_mutex) {
         int filtered[ANILIST_BROWSE_CAP];
         int filtered_count = 0;
         int current = -1;
@@ -2762,7 +2769,7 @@ static void draw_ui(SDL_Renderer *renderer) {
                          17, 225, 232, 242);
             draw_text_px(renderer, 820, 190, "ENTER DONE  |  O CLOSE", 13, accent_r, accent_g, accent_b);
         }
-        draw_text_px(renderer, 64, search_open ? 244 : 184, "Find your next favorite  |  L1/R1: FORMAT", 18, 151, 165, 184);
+        draw_text_px(renderer, 64, search_open ? 244 : 184, "Find your next favorite  |  L1/R1: FORMAT  L2/R2: GENRE", 18, 151, 165, 184);
         {
             static const char *filters[] = {"ALL", "TV", "MOVIE", "OVA", "ONA", "SPECIAL", "GENRE", "YEAR", "SORT"};
             int x = 64;
@@ -2777,7 +2784,13 @@ static void draw_ui(SDL_Renderer *renderer) {
                 x += widths[i] + 12;
             }
         }
-        draw_text_px(renderer, 64, search_open ? 352 : 292, "Popular on LunaPulse", 23, 244, 247, 252);
+        {
+            char genre_label[64];
+            snprintf(genre_label, sizeof(genre_label), "Popular on LunaPulse  |  Genre: %s",
+                     browse_genre_filter >= 0 && browse_genre_filter < BROWSE_GENRE_COUNT
+                         ? browse_genres[browse_genre_filter] : "All");
+            draw_text_px(renderer, 64, search_open ? 352 : 292, genre_label, 23, 244, 247, 252);
+        }
         if (!anilist_mutex) {
             draw_text_px(renderer, 64, search_open ? 426 : 366, "Catalog is unavailable", 18, 205, 174, 174);
         } else {
@@ -3418,11 +3431,31 @@ static int browse_media_matches_search(const AnilistMedia *media, const char *qu
            lp_contains_case(media->romaji, normalized);
 }
 
+static int browse_media_has_genre(const char *genres, const char *wanted) {
+    const char *start;
+    if (!genres || !wanted || !wanted[0]) return 0;
+    start = genres;
+    while (*start) {
+        const char *end = strchr(start, ',');
+        size_t length = end ? (size_t)(end - start) : strlen(start);
+        while (length && isspace((unsigned char)*start)) { ++start; --length; }
+        while (length && isspace((unsigned char)start[length - 1])) --length;
+        if (strlen(wanted) == length && strncasecmp(start, wanted, length) == 0)
+            return 1;
+        if (!end) break;
+        start = end + 1;
+    }
+    return 0;
+}
+
 static int browse_media_matches_filters(const AnilistMedia *media, const char *query) {
     static const char *formats[] = {"", "TV", "MOVIE", "OVA", "ONA", "SPECIAL"};
     if (!media) return 0;
     if (browse_media_type_filter > 0 && browse_media_type_filter < 6 &&
         strcasecmp(media->format, formats[browse_media_type_filter]) != 0)
+        return 0;
+    if (browse_genre_filter >= 0 && browse_genre_filter < BROWSE_GENRE_COUNT &&
+        !browse_media_has_genre(media->genres, browse_genres[browse_genre_filter]))
         return 0;
     return browse_media_matches_search(media, query);
 }
@@ -3680,7 +3713,22 @@ static void handle_dualshock4(void) {
     r2_pressed = state.analogButtons.r2 >= 150 ||
                  (state.buttons & ORBIS_PAD_BUTTON_R2) != 0;
     if (scene == LP_SCENE_MAIN && !settings_open && !notifications_open &&
-        !detail_open && l2_pressed && !previous_l2_pressed) {
+        !detail_open && selected_nav == 1 && content_focus &&
+        (l2_pressed && !previous_l2_pressed)) {
+        browse_genre_filter = browse_genre_filter < 0
+            ? BROWSE_GENRE_COUNT - 1
+            : (browse_genre_filter + BROWSE_GENRE_COUNT - 1) % BROWSE_GENRE_COUNT;
+        reset_browse_search_selection();
+        repeated_direction = 0;
+    } else if (scene == LP_SCENE_MAIN && !settings_open && !notifications_open &&
+               !detail_open && selected_nav == 1 && content_focus &&
+               (r2_pressed && !previous_r2_pressed)) {
+        browse_genre_filter = browse_genre_filter < 0
+            ? 0 : (browse_genre_filter + 1) % BROWSE_GENRE_COUNT;
+        reset_browse_search_selection();
+        repeated_direction = 0;
+    } else if (scene == LP_SCENE_MAIN && !settings_open && !notifications_open &&
+               !detail_open && l2_pressed && !previous_l2_pressed) {
         move_nav(-1);
         repeated_direction = 0;
     } else if (scene == LP_SCENE_MAIN && !settings_open &&
@@ -4008,7 +4056,7 @@ static void reset_browse_search_selection(void) {
     if (selected_nav != 1) return;
     selected_item = 0;
     browse_scroll_y = 0;
-    if ((browse_search_query_is_empty(search_query) && browse_media_type_filter == 0) || !anilist_mutex) return;
+    if ((browse_search_query_is_empty(search_query) && browse_media_type_filter == 0 && browse_genre_filter < 0) || !anilist_mutex) return;
     if (SDL_LockMutex(anilist_mutex) != 0) return;
     {
         size_t total = anilist_count + seasonal_count;
