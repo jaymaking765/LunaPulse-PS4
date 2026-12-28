@@ -1174,8 +1174,15 @@ static int trending_page_worker(void *opaque)
     TrendingPageData *data = (TrendingPageData *)opaque;
     size_t response_size = 0, parsed_count = 0;
     size_t added_indices[ANILIST_INITIAL_RESULT_CAP];
-    size_t added_count = 0, initial_count = 0;
-    int page = trending_page_next;
+    size_t added_source_indices[ANILIST_INITIAL_RESULT_CAP];
+    size_t added_count = 0;
+    int page;
+    if (SDL_LockMutex(anilist_mutex) == 0) {
+        page = trending_page_next;
+        SDL_UnlockMutex(anilist_mutex);
+    } else {
+        page = 0;
+    }
     int result = -1;
 
     if (data) {
@@ -1190,7 +1197,6 @@ static int trending_page_worker(void *opaque)
     }
 
     if (result == 0 && SDL_LockMutex(anilist_mutex) == 0) {
-        initial_count = anilist_count;
         for (size_t i = 0; i < parsed_count &&
              anilist_count < ANILIST_RESULT_CAP; ++i) {
             int duplicate = 0;
@@ -1204,7 +1210,9 @@ static int trending_page_worker(void *opaque)
             if (!duplicate) {
                 size_t destination = anilist_count++;
                 anilist_items[destination] = data->items[i];
-                added_indices[added_count++] = destination;
+                added_indices[added_count] = destination;
+                added_source_indices[added_count] = i;
+                ++added_count;
             }
         }
         trending_page_next = page + 1;
@@ -1226,7 +1234,7 @@ static int trending_page_worker(void *opaque)
     if (result == 0 && data) {
         for (size_t i = 0; i < added_count; ++i) {
             size_t index = added_indices[i];
-            (void)publish_media_cover(&data->items[index - initial_count],
+            (void)publish_media_cover(&data->items[added_source_indices[i]],
                                       index, "TRENDING_PAGE",
                                       index, LP_COVER_MAX_BYTES);
         }
