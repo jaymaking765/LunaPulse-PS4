@@ -95,6 +95,8 @@ static SDL_Thread *trending_page_thread = NULL;
 static SDL_Thread *banner_thread = NULL;
 static SDL_Thread *cover_reload_thread = NULL;
 static int cover_reload_loading = 0;
+static SDL_atomic_t cover_reload_done;
+static size_t cover_reload_active_slot = 0;
 static int trending_page_loading = 0;
 static int trending_page_exhausted = 0;
 static int trending_page_next = 2;
@@ -968,6 +970,9 @@ static int cover_reload_worker(void *opaque) {
         }
         free(job);
     }
+    /* Publish completion independently of the catalog mutex. The render
+       thread may reap only after this flag is set, never on a failed lock. */
+    SDL_AtomicSet(&cover_reload_done, 1);
     return result;
 }
 
@@ -998,6 +1003,8 @@ static void request_cover_reload(size_t slot) {
              media->extra_large_cover_url);
     cover_slots[slot].reload_pending = 1;
     cover_reload_loading = 1;
+    cover_reload_active_slot = slot;
+    SDL_AtomicSet(&cover_reload_done, 0);
     cover_reload_thread = SDL_CreateThread(cover_reload_worker,
                                            "LunaPulseCoverReload", job);
     if (!cover_reload_thread) {
@@ -1010,15 +1017,22 @@ static void request_cover_reload(size_t slot) {
 }
 
 static void reap_cover_reload_worker(void) {
-    int loading = 0;
-    if (!cover_reload_thread || !anilist_mutex) return;
-    if (SDL_LockMutex(anilist_mutex) == 0) {
-        loading = cover_reload_loading;
+    if (!cover_reload_thread || !SDL_AtomicGet(&cover_reload_done))
+        return;
+
+    /* The atomic completion flag is set at the very end of the worker.
+       Waiting here therefore cannot stall the render loop on network I/O. */
+    SDL_WaitThread(cover_reload_thread, NULL);
+    cover_reload_thread = NULL;
+
+    /* Recover bookkeeping if the worker could not acquire the mutex while
+       publishing its completion state. */
+    if (anilist_mutex && SDL_LockMutex(anilist_mutex) == 0) {
+        if (cover_reload_active_slot <
+            sizeof(cover_slots) / sizeof(cover_slots[0]))
+            cover_slots[cover_reload_active_slot].reload_pending = 0;
+        cover_reload_loading = 0;
         SDL_UnlockMutex(anilist_mutex);
-    }
-    if (!loading) {
-        SDL_WaitThread(cover_reload_thread, NULL);
-        cover_reload_thread = NULL;
     }
 }
 
