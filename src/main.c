@@ -3267,6 +3267,10 @@ static void move_nav(int direction) {
     home_focus_zone = 0;
     detail_open = 0;
     selected_item = 0;
+    /* Navigation resets the selected card to the start of each section.
+       Clear Browse's old offset at the same time so focus and visible cards
+       cannot disagree while the scroll animation catches up. */
+    browse_scroll_y = 0;
     repeated_direction = 0;
     direction_repeat_at = 0;
 }
