@@ -425,6 +425,12 @@ static void lp_boot_log_init(void) {
         fprintf(stderr, "LunaPulse: /data/LunaPulse is not a directory\n");
         return;
     }
+    /* Preserve the previous launch log before opening a fresh session. */
+    if (rename("/data/LunaPulse/boot.log",
+               "/data/LunaPulse/boot.prev.log") != 0 && errno != ENOENT) {
+        fprintf(stderr, "LunaPulse: previous boot log could not be preserved: errno=%d\\n",
+                errno);
+    }
     lp_log_file = fopen("/data/LunaPulse/boot.log", "wb");
     if (!lp_log_file) {
         fprintf(stderr, "LunaPulse: cannot open /data/LunaPulse/boot.log: errno=%d\n",
@@ -3344,20 +3350,30 @@ int main(int argc, char **argv) {
     /* Present a native first-light frame immediately. This deliberately
        bypasses fonts, catalog state, image decoding, and draw_ui so the
        PS4 display path is exercised before any optional startup work. */
-    lp_boot_log("BOOT FRAME: clearing native window surface");
-    SDL_SetRenderDrawColor(renderer, 11, 13, 18, 255);
+    {
+        char surface_info[96];
+        snprintf(surface_info, sizeof(surface_info),
+                 "BOOT FRAME: window surface size=%dx%d pitch=%d",
+                 window_surface->w, window_surface->h, window_surface->pitch);
+        lp_boot_log(surface_info);
+    }
+    lp_boot_log("BOOT FRAME: drawing MAGENTA display diagnostic");
+    SDL_SetRenderDrawColor(renderer, 255, 0, 255, 255);
     if (SDL_RenderClear(renderer) != 0) {
         lp_boot_log("FAIL: BOOT FRAME SDL_RenderClear");
         SDL_Log("LunaPulse: initial surface clear failed: %s", SDL_GetError());
     } else {
-        lp_boot_log("BOOT FRAME: SDL_RenderClear returned");
+        lp_boot_log("BOOT FRAME: magenta SDL_RenderClear returned");
         SDL_RenderPresent(renderer);
         lp_boot_log("BOOT FRAME: SDL_RenderPresent returned");
         if (SDL_UpdateWindowSurface(window) != 0) {
             lp_boot_log("FAIL: BOOT FRAME SDL_UpdateWindowSurface");
             SDL_Log("LunaPulse: initial window update failed: %s", SDL_GetError());
         } else {
-            lp_boot_log("BOOT FRAME: window surface updated");
+            lp_boot_log("BOOT FRAME: magenta window surface updated");
+            lp_boot_log("BOOT FRAME: holding magenta screen for 2 seconds");
+            SDL_Delay(2000);
+            lp_boot_log("BOOT FRAME: magenta diagnostic hold complete");
         }
     }
 
