@@ -82,18 +82,26 @@ static const Uint8 accent_palette[6][3] = {{0,168,255},{168,85,247},{16,185,129}
 static const char *background_theme_names[] = {"Obsidian Black", "OLED Pure Black", "Midnight Navy", "Slate Dark"};
 static const Uint8 background_palette[4][3] = {{11,13,18},{0,0,0},{13,21,38},{18,22,31}};
 
-#define ANILIST_RESULT_CAP 24
+#define ANILIST_INITIAL_RESULT_CAP 24
+#define ANILIST_RESULT_CAP 48
+#define ANILIST_SEASONAL_CAP 24
+#define ANILIST_BROWSE_CAP (ANILIST_RESULT_CAP + ANILIST_SEASONAL_CAP)
 #define ANILIST_SCHEDULE_CAP 24
-#define ANILIST_HERO_SLOT (ANILIST_RESULT_CAP * 2)
+#define ANILIST_HERO_SLOT ANILIST_BROWSE_CAP
 #define ANILIST_RESPONSE_CAP 262144
 static SDL_mutex *anilist_mutex = NULL;
 static SDL_Thread *anilist_thread = NULL;
+static SDL_Thread *trending_page_thread = NULL;
 static SDL_Thread *banner_thread = NULL;
+static int trending_page_loading = 0;
+static int trending_page_exhausted = 0;
+static int trending_page_next = 2;
+static int trending_page_error = 0;
 static int banner_loading = 0;
 static int banner_requested_id = -1;
 static int banner_display_id = -1;
 static AnilistMedia anilist_items[ANILIST_RESULT_CAP];
-static AnilistMedia seasonal_items[ANILIST_RESULT_CAP];
+static AnilistMedia seasonal_items[ANILIST_SEASONAL_CAP];
 typedef struct {
     int airing_at;
     int episode;
@@ -113,7 +121,7 @@ typedef struct {
     size_t length;
     SDL_Texture *texture;
 } CoverSlot;
-static CoverSlot cover_slots[ANILIST_RESULT_CAP * 2 + 1];
+static CoverSlot cover_slots[ANILIST_BROWSE_CAP + 1];
 static unsigned int cover_decode_budget = 1;
 static int pad_handle = -1;
 static int32_t pad_user_id = ORBIS_USER_SERVICE_USER_ID_INVALID;
@@ -664,8 +672,8 @@ static int content_item_count(void) {
             return 0;
         count = anilist_count + seasonal_count;
         SDL_UnlockMutex(anilist_mutex);
-        if (count > ANILIST_RESULT_CAP * 2)
-            count = ANILIST_RESULT_CAP * 2;
+        if (count > ANILIST_BROWSE_CAP)
+            count = ANILIST_BROWSE_CAP;
         return (int)count;
     }
     switch (selected_nav) {
@@ -1001,8 +1009,8 @@ static void update_focused_banner(void) {
 static int anilist_worker(void *unused) {
     typedef struct {
         char response[ANILIST_RESPONSE_CAP];
-        AnilistMedia trending[ANILIST_RESULT_CAP];
-        AnilistMedia seasonal[ANILIST_RESULT_CAP];
+        AnilistMedia trending[ANILIST_INITIAL_RESULT_CAP];
+        AnilistMedia seasonal[ANILIST_SEASONAL_CAP];
         AnilistSchedule schedule[ANILIST_SCHEDULE_CAP];
     } WorkerData;
     WorkerData *data;
@@ -1034,8 +1042,8 @@ static int anilist_worker(void *unused) {
         lp_boot_log("WORKER: parsing catalog JSON");
         result = anilist_parse_catalog(
             data->response, response_size,
-            data->trending, ANILIST_RESULT_CAP, &parsed_count,
-            data->seasonal, ANILIST_RESULT_CAP, &season_count,
+            data->trending, ANILIST_INITIAL_RESULT_CAP, &parsed_count,
+            data->seasonal, ANILIST_SEASONAL_CAP, &season_count,
             data->schedule, ANILIST_SCHEDULE_CAP, &schedule_count);
     }
     if (SDL_LockMutex(anilist_mutex) != 0) {
@@ -1060,10 +1068,10 @@ static int anilist_worker(void *unused) {
     lp_boot_log("WORKER: catalog state published");
 
     if (result == 0) {
-        for (size_t i = 0; i < parsed_count && i < ANILIST_RESULT_CAP; ++i)
+        for (size_t i = 0; i < parsed_count && i < ANILIST_INITIAL_RESULT_CAP; ++i)
             (void)publish_media_cover(&data->trending[i], i,
                                       "TRENDING", i, LP_COVER_MAX_BYTES);
-        for (size_t i = 0; i < season_count && i < ANILIST_RESULT_CAP; ++i)
+        for (size_t i = 0; i < season_count && i < ANILIST_SEASONAL_CAP; ++i)
             (void)publish_media_cover(&data->seasonal[i],
                                       ANILIST_RESULT_CAP + i, "SEASONAL", i,
                                       LP_COVER_MAX_BYTES);
@@ -1156,12 +1164,145 @@ static void draw_cached_cover(SDL_Renderer *renderer, size_t index,
     }
 }
 
+typedef struct {
+    char response[ANILIST_RESPONSE_CAP];
+    AnilistMedia items[ANILIST_INITIAL_RESULT_CAP];
+} TrendingPageData;
+
+static int trending_page_worker(void *opaque)
+{
+    TrendingPageData *data = (TrendingPageData *)opaque;
+    size_t response_size = 0, parsed_count = 0;
+    size_t added_indices[ANILIST_INITIAL_RESULT_CAP];
+    size_t added_count = 0, initial_count = 0;
+    int page = trending_page_next;
+    int result = -1;
+
+    if (data) {
+        result = anilist_fetch_trending_page(page, data->response,
+                                             sizeof(data->response),
+                                             &response_size);
+        if (result == 0)
+            result = anilist_parse_trending(data->response, response_size,
+                                            data->items,
+                                            ANILIST_INITIAL_RESULT_CAP,
+                                            &parsed_count);
+    }
+
+    if (result == 0 && SDL_LockMutex(anilist_mutex) == 0) {
+        initial_count = anilist_count;
+        for (size_t i = 0; i < parsed_count &&
+             anilist_count < ANILIST_RESULT_CAP; ++i) {
+            int duplicate = 0;
+            if (data->items[i].id <= 0) continue;
+            for (size_t j = 0; j < anilist_count; ++j) {
+                if (anilist_items[j].id == data->items[i].id) {
+                    duplicate = 1;
+                    break;
+                }
+            }
+            if (!duplicate) {
+                size_t destination = anilist_count++;
+                anilist_items[destination] = data->items[i];
+                added_indices[added_count++] = destination;
+            }
+        }
+        trending_page_next = page + 1;
+        if (parsed_count < ANILIST_INITIAL_RESULT_CAP ||
+            anilist_count >= ANILIST_RESULT_CAP)
+            trending_page_exhausted = 1;
+        trending_page_error = 0;
+        ++anilist_revision;
+        SDL_UnlockMutex(anilist_mutex);
+    } else {
+        if (result == 0) result = -1;
+        if (SDL_LockMutex(anilist_mutex) == 0) {
+            trending_page_error = result;
+            trending_page_exhausted = 1;
+            SDL_UnlockMutex(anilist_mutex);
+        }
+    }
+
+    if (result == 0 && data) {
+        for (size_t i = 0; i < added_count; ++i) {
+            size_t index = added_indices[i];
+            (void)publish_media_cover(&data->items[index - initial_count],
+                                      index, "TRENDING_PAGE",
+                                      index, LP_COVER_MAX_BYTES);
+        }
+    }
+
+    if (SDL_LockMutex(anilist_mutex) == 0) {
+        trending_page_loading = 0;
+        ++anilist_revision;
+        SDL_UnlockMutex(anilist_mutex);
+    }
+    free(data);
+    return result;
+}
+
+static void maybe_request_trending_page(void)
+{
+    int should_start = 0, loading = 0, exhausted = 0;
+    size_t count = 0;
+    if (selected_nav != 1 || scene != LP_SCENE_MAIN || !anilist_mutex)
+        return;
+
+    if (trending_page_thread) {
+        if (SDL_LockMutex(anilist_mutex) == 0) {
+            loading = trending_page_loading;
+            SDL_UnlockMutex(anilist_mutex);
+        }
+        if (!loading) {
+            SDL_WaitThread(trending_page_thread, NULL);
+            trending_page_thread = NULL;
+        }
+    }
+
+    if (SDL_LockMutex(anilist_mutex) != 0) return;
+    count = anilist_count;
+    loading = trending_page_loading || anilist_loading;
+    exhausted = trending_page_exhausted;
+    if (!loading && !exhausted && count >= ANILIST_INITIAL_RESULT_CAP &&
+        count < ANILIST_RESULT_CAP && selected_item >= 0 &&
+        (size_t)selected_item < count &&
+        (size_t)selected_item + 8 >= count) {
+        trending_page_loading = 1;
+        trending_page_error = 0;
+        should_start = 1;
+    }
+    SDL_UnlockMutex(anilist_mutex);
+    if (!should_start) return;
+
+    {
+        TrendingPageData *data = (TrendingPageData *)calloc(1, sizeof(*data));
+        if (!data) {
+            if (SDL_LockMutex(anilist_mutex) == 0) {
+                trending_page_loading = 0;
+                trending_page_error = -201;
+                SDL_UnlockMutex(anilist_mutex);
+            }
+            return;
+        }
+        trending_page_thread = SDL_CreateThread(trending_page_worker,
+                                                "LunaPulseTrendingPage", data);
+        if (!trending_page_thread) {
+            free(data);
+            if (SDL_LockMutex(anilist_mutex) == 0) {
+                trending_page_loading = 0;
+                trending_page_error = -200;
+                SDL_UnlockMutex(anilist_mutex);
+            }
+        }
+    }
+}
+
 static void request_anilist_refresh(void) {
     int already_loading;
     if (!anilist_enabled || !anilist_mutex) return;
 
     SDL_LockMutex(anilist_mutex);
-    already_loading = anilist_loading;
+    already_loading = anilist_loading || trending_page_loading;
     if (!already_loading) {
         anilist_loading = 1;
         anilist_error = 0;
@@ -1171,9 +1312,24 @@ static void request_anilist_refresh(void) {
 
     /* Reap a completed worker before replacing its handle. Keeping ownership
        lets shutdown join the worker before SDL synchronization is destroyed. */
+    if (trending_page_thread) {
+        SDL_WaitThread(trending_page_thread, NULL);
+        trending_page_thread = NULL;
+    }
     if (anilist_thread) {
         SDL_WaitThread(anilist_thread, NULL);
         anilist_thread = NULL;
+    }
+    if (trending_page_thread) {
+        SDL_WaitThread(trending_page_thread, NULL);
+        trending_page_thread = NULL;
+    }
+    if (SDL_LockMutex(anilist_mutex) == 0) {
+        trending_page_next = 2;
+        trending_page_exhausted = 0;
+        trending_page_error = 0;
+        anilist_count = 0;
+        SDL_UnlockMutex(anilist_mutex);
     }
     clear_cover_cache();
 
@@ -1197,13 +1353,13 @@ static void move_content_grid(int dx, int dy) {
        matching cards. Navigate that filtered list so hidden titles cannot
        consume controller moves or leave the focus outline off-screen. */
     if (selected_nav == 1 && search_query[0] && anilist_mutex) {
-        int filtered[ANILIST_RESULT_CAP * 2];
+        int filtered[ANILIST_BROWSE_CAP];
         int filtered_count = 0;
         int current = -1;
         if (SDL_LockMutex(anilist_mutex) == 0) {
             size_t total = anilist_count + seasonal_count;
-            if (total > ANILIST_RESULT_CAP * 2)
-                total = ANILIST_RESULT_CAP * 2;
+            if (total > ANILIST_BROWSE_CAP)
+                total = ANILIST_BROWSE_CAP;
             for (size_t i = 0; i < total; ++i) {
                 const AnilistMedia *media = i < anilist_count
                     ? &anilist_items[i]
@@ -2229,7 +2385,7 @@ static void draw_ui(SDL_Renderer *renderer) {
                              18, 174, 185, 199);
             } else {
                 int visible_index = 0;
-                for (size_t i = 0; i < browse_count && i < ANILIST_RESULT_CAP * 2; ++i) {
+                for (size_t i = 0; i < browse_count && i < ANILIST_BROWSE_CAP; ++i) {
                     char title[ANILIST_TITLE_CAP];
                     int x, y;
                     size_t cover_slot;
@@ -3556,6 +3712,7 @@ int main(int argc, char **argv) {
             handle_events();
             handle_dualshock4();
             update_focused_banner();
+            maybe_request_trending_page();
             {
                 /* Move the catalog by a whole-pixel row offset. Four-pixel
                    easing keeps motion smooth without fractional text positions. */
@@ -3566,8 +3723,8 @@ int main(int argc, char **argv) {
                     int found_position = -1;
                     if (SDL_LockMutex(anilist_mutex) == 0) {
                         size_t total = anilist_count + seasonal_count;
-                        if (total > ANILIST_RESULT_CAP * 2)
-                            total = ANILIST_RESULT_CAP * 2;
+                        if (total > ANILIST_BROWSE_CAP)
+                            total = ANILIST_BROWSE_CAP;
                         for (size_t i = 0; i < total; ++i) {
                             const AnilistMedia *media = i < anilist_count
                                 ? &anilist_items[i]
