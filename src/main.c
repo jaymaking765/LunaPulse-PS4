@@ -27,6 +27,8 @@ static const char *nav_labels[NAV_COUNT] = {
 };
 static int selected_nav = 0;
 static int content_focus = 0;
+static int profile_library_focus = 0;
+static int profile_watchlist_offset = 0;
 static int home_focus_zone = 0;
 static int home_scroll_y = 0;
 static int browse_scroll_y = 0;
@@ -171,6 +173,8 @@ static void clear_cover_cache(void);
 static void reap_cover_reload_worker(void);
 static void request_anilist_refresh(void);
 static int copy_selected_media(AnilistMedia *out, size_t *cover_slot);
+static int watchlist_loaded_count(void);
+static int copy_watchlist_media_at(int visible_index, AnilistMedia *out, size_t *cover_slot);
 void lp_boot_log(const char *step);
 static void lp_boot_log_close(void);
 static int render_copy_clipped(SDL_Renderer *renderer, SDL_Texture *texture,
@@ -716,12 +720,22 @@ static int content_item_count(void) {
             if (count > 12) count = 12;
             return (int)count;
         case 3: return 3;
+        case 4: return 3 + watchlist_loaded_count();
         default: return 3;
     }
 }
 
 static const char *selected_item_title(void) {
     static char title[ANILIST_TITLE_CAP];
+    if (selected_nav == 4 && selected_item >= 3) {
+        AnilistMedia media;
+        if (copy_selected_media(&media, NULL)) {
+            snprintf(title, sizeof(title), "%.127s",
+                     media.english[0] ? media.english : media.romaji);
+            return title;
+        }
+        return "Saved title unavailable";
+    }
     if (selected_nav == 2 && anilist_mutex) {
         if (SDL_LockMutex(anilist_mutex) != 0) return "Loading...";
         if (selected_item >= 0 && (size_t)selected_item < airing_count) {
@@ -1591,6 +1605,25 @@ static void request_anilist_refresh(void) {
 
 static void move_content_grid(int dx, int dy) {
     int count = content_item_count();
+    if (selected_nav == 4) {
+        if (profile_library_focus) {
+            if (count <= 3 || dy == 0) return;
+            if (selected_item < 3 || selected_item >= count) selected_item = 3;
+            selected_item += dy;
+            if (selected_item < 3) selected_item = count - 1;
+            if (selected_item >= count) selected_item = 3;
+            if (selected_item - 3 < profile_watchlist_offset)
+                profile_watchlist_offset = selected_item - 3;
+            if (selected_item - 3 >= profile_watchlist_offset + 6)
+                profile_watchlist_offset = selected_item - 8;
+        } else {
+            if (dy == 0) return;
+            selected_item += dy;
+            if (selected_item < 0) selected_item = 2;
+            if (selected_item > 2) selected_item = 0;
+        }
+        return;
+    }
     int columns = selected_nav == 0 || selected_nav == 1 ? 6 : 1;
     int rows = (count + columns - 1) / columns;
     int column, row, next_column, next_row, next_item;
@@ -1794,10 +1827,70 @@ static void draw_wrapped_text_px(SDL_Renderer *r, int x, int y,
 
 static size_t cover_slot_for_media(int media_id);
 
+/* Resolve saved IDs against loaded catalogs and copy under the catalog lock. */
+static int watchlist_find_media_locked(int media_id, AnilistMedia *out,
+                                       size_t *cover_slot) {
+    for (size_t i = 0; i < anilist_count; ++i) {
+        if (anilist_items[i].id == media_id) {
+            if (out) *out = anilist_items[i];
+            if (cover_slot) *cover_slot = i;
+            return 1;
+        }
+    }
+    for (size_t i = 0; i < seasonal_count; ++i) {
+        if (seasonal_items[i].id == media_id) {
+            if (out) *out = seasonal_items[i];
+            if (cover_slot) *cover_slot = ANILIST_RESULT_CAP + i;
+            return 1;
+        }
+    }
+    for (size_t i = 0; i < airing_count; ++i) {
+        if (airing_items[i].media.id == media_id) {
+            if (out) *out = airing_items[i].media;
+            if (cover_slot) *cover_slot = cover_slot_for_media(media_id);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int watchlist_loaded_count(void) {
+    int count = 0;
+    if (!anilist_mutex || SDL_LockMutex(anilist_mutex) != 0) return 0;
+    for (uint32_t i = 0; i < watchlist_ids_count; ++i)
+        if (watchlist_find_media_locked(watchlist_ids[i], NULL, NULL)) ++count;
+    SDL_UnlockMutex(anilist_mutex);
+    return count;
+}
+
+static int copy_watchlist_media_at(int visible_index, AnilistMedia *out,
+                                   size_t *cover_slot) {
+    int visible = 0, found = 0;
+    if (cover_slot) *cover_slot = ANILIST_HERO_SLOT;
+    if (visible_index < 0 || !out || !anilist_mutex ||
+        SDL_LockMutex(anilist_mutex) != 0) return 0;
+    for (uint32_t i = 0; i < watchlist_ids_count; ++i) {
+        AnilistMedia candidate;
+        size_t slot = ANILIST_HERO_SLOT;
+        if (!watchlist_find_media_locked(watchlist_ids[i], &candidate, &slot))
+            continue;
+        if (visible++ == visible_index) {
+            *out = candidate;
+            if (cover_slot) *cover_slot = slot;
+            found = 1;
+            break;
+        }
+    }
+    SDL_UnlockMutex(anilist_mutex);
+    return found;
+}
+
 static int copy_selected_media(AnilistMedia *out, size_t *cover_slot)
 {
     int found = 0;
     if (cover_slot) *cover_slot = ANILIST_HERO_SLOT;
+    if (selected_nav == 4 && selected_item >= 3)
+        return copy_watchlist_media_at(selected_item - 3, out, cover_slot);
     if (!out || !anilist_mutex) return 0;
     if (SDL_LockMutex(anilist_mutex) != 0) return 0;
 
@@ -3058,6 +3151,8 @@ static uint64_t ui_signature(void) {
 static void move_nav(int direction) {
     if (direction == 0) return;
     selected_nav = (selected_nav + direction + NAV_COUNT) % NAV_COUNT;
+    profile_library_focus = 0;
+    profile_watchlist_offset = 0;
     header_action_focus = -1;
     content_focus = 0;
     home_focus_zone = 0;
@@ -3223,7 +3318,11 @@ static void activate_main_selection(void) {
             !community_votes[selected_item % 3];
         save_config();
     } else if (selected_nav == 4) {
-        if (selected_item == 0) {
+        if (selected_item >= 3) {
+            detail_episode_index = 0;
+            detail_episode_page = 0;
+            detail_open = 1;
+        } else if (selected_item == 0) {
             scene = LP_SCENE_PROFILE_PICKER;
             selected_item = active_profile;
             content_focus = 0;
@@ -3632,6 +3731,19 @@ static void handle_dualshock4(void) {
         else direction = vertical_axis;
         direction = direction_repeat(direction);
         if (direction) move_content(direction);
+        if (selected_nav == 4) {
+            int horizontal = stick_axis(state.leftStick.x);
+            if (horizontal == 0) horizontal = stick_axis(state.rightStick.x);
+            if (state.buttons & ORBIS_PAD_BUTTON_LEFT) horizontal = -1;
+            else if (state.buttons & ORBIS_PAD_BUTTON_RIGHT) horizontal = 1;
+            horizontal = direction_repeat(horizontal);
+            if (horizontal) {
+                profile_library_focus = horizontal > 0;
+                if (profile_library_focus) {
+                    if (content_item_count() > 3 && selected_item < 3) selected_item = 3;
+                } else if (selected_item >= 3) selected_item = 0;
+            }
+        }
     } else if (!detail_open) {
         horizontal_axis = stick_axis(state.leftStick.x);
         if (horizontal_axis == 0) {
