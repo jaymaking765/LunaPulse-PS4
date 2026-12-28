@@ -3776,7 +3776,9 @@ static void handle_dualshock4(void) {
             if (state.buttons & ORBIS_PAD_BUTTON_LEFT) horizontal = -1;
             else if (state.buttons & ORBIS_PAD_BUTTON_RIGHT) horizontal = 1;
             if (horizontal) {
-                direction_repeat(0);
+                /* Keep the repeat gate intact while a horizontal direction is
+                   held; resetting it here made Profile panel focus move every
+                   frame instead of honoring the shared repeat delay. */
                 horizontal = direction_repeat(horizontal);
                 if (horizontal) {
                     profile_library_focus = horizontal > 0;
