@@ -2509,8 +2509,9 @@ static void home_vertical_focus(int direction) {
     }
     content_focus = home_focus_zone != 0;
     selected_item = 0;
-    repeated_direction = 0;
-    direction_repeat_at = 0;
+    /* Keep the controller repeat gate intact while a direction is held.
+       Resetting it here made every held frame look like a fresh press and
+       caused Home focus to jump through zones instead of moving smoothly. */
 }
 
 static void home_horizontal_focus(int direction) {
