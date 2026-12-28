@@ -4004,7 +4004,16 @@ static void handle_events(void) {
                         detail_move_episode(event.key.keysym.sym == SDLK_LEFT ? -1 : 1, 0);
                         break;
                     }
-                    if (selected_nav == 0 && content_focus)
+                    if (content_focus && selected_nav == 4) {
+                        int step = event.key.keysym.sym == SDLK_LEFT ? -1 : 1;
+                        profile_library_focus = step > 0;
+                        if (profile_library_focus) {
+                            if (content_item_count() > 3 && selected_item < 3)
+                                selected_item = 3;
+                        } else if (selected_item >= 3) {
+                            selected_item = 0;
+                        }
+                    } else if (selected_nav == 0 && content_focus)
                         home_horizontal_focus(event.key.keysym.sym == SDLK_LEFT ? -1 : 1);
                     else if (content_focus && selected_nav == 1)
                         move_content(event.key.keysym.sym == SDLK_LEFT ? -1 : 1);
