@@ -2801,6 +2801,7 @@ static void draw_ui(SDL_Renderer *renderer) {
                 for (size_t i = 0; i < browse_count && i < ANILIST_BROWSE_CAP; ++i) {
                     char title[ANILIST_TITLE_CAP];
                     int x, y;
+                    int matches_search;
                     size_t cover_slot;
                     int watchlist_index = (int)i;
                     if (!anilist_mutex || SDL_LockMutex(anilist_mutex) != 0)
@@ -2809,16 +2810,18 @@ static void draw_ui(SDL_Renderer *renderer) {
                         const AnilistMedia *media = &anilist_items[i];
                         snprintf(title, sizeof(title), "%.127s",
                                  media->english[0] ? media->english : media->romaji);
+                        matches_search = browse_media_matches_search(media, search_query);
                         cover_slot = i;
                     } else {
                         size_t seasonal_index = i - browse_trending_count;
                         const AnilistMedia *media = &seasonal_items[seasonal_index];
                         snprintf(title, sizeof(title), "%.127s",
                                  media->english[0] ? media->english : media->romaji);
+                        matches_search = browse_media_matches_search(media, search_query);
                         cover_slot = ANILIST_RESULT_CAP + seasonal_index;
                     }
                     SDL_UnlockMutex(anilist_mutex);
-                    if (!lp_contains_case(title, search_query)) continue;
+                    if (!matches_search) continue;
                     x = 64 + (visible_index % 6) * 300;
                     y = (search_open ? 390 : 330) +
                         (visible_index / 6) * 338 - browse_scroll_y;
