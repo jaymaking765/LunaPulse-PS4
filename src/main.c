@@ -3364,17 +3364,14 @@ int main(int argc, char **argv) {
         SDL_Log("LunaPulse: initial surface clear failed: %s", SDL_GetError());
     } else {
         lp_boot_log("BOOT FRAME: magenta SDL_RenderClear returned");
+        /* SDL software-renderer present already updates the window surface.
+           Do not call SDL_UpdateWindowSurface again: the PS4 backend's flip
+           path must run exactly once for each rendered frame. */
         SDL_RenderPresent(renderer);
-        lp_boot_log("BOOT FRAME: SDL_RenderPresent returned");
-        if (SDL_UpdateWindowSurface(window) != 0) {
-            lp_boot_log("FAIL: BOOT FRAME SDL_UpdateWindowSurface");
-            SDL_Log("LunaPulse: initial window update failed: %s", SDL_GetError());
-        } else {
-            lp_boot_log("BOOT FRAME: magenta window surface updated");
-            lp_boot_log("BOOT FRAME: holding magenta screen for 2 seconds");
-            SDL_Delay(2000);
-            lp_boot_log("BOOT FRAME: magenta diagnostic hold complete");
-        }
+        lp_boot_log("BOOT FRAME: SDL_RenderPresent returned (window surface update included)");
+        lp_boot_log("BOOT FRAME: holding magenta screen for 2 seconds");
+        SDL_Delay(2000);
+        lp_boot_log("BOOT FRAME: magenta diagnostic hold complete");
     }
 
     SDL_Log("Startup stage: software renderer created");
@@ -3470,18 +3467,14 @@ int main(int argc, char **argv) {
                 if (startup_frame <= 3) lp_boot_log("FRAME: calling draw_ui");
                 draw_ui(renderer);
                 if (startup_frame <= 3) lp_boot_log("FRAME: draw_ui returned");
+                /* SDL_RenderPresent performs SDL_UpdateWindowSurface for
+                   this software renderer. A second explicit update double-
+                   submits the PS4 framebuffer flip and can crash the console. */
                 SDL_RenderPresent(renderer);
-                if (startup_frame <= 3) lp_boot_log("FRAME: SDL_RenderPresent returned");
-                /* The software renderer draws to the window surface. Present
-                   its completed frame before updating the native window. */
-                if (SDL_UpdateWindowSurface(window) != 0) {
-                    lp_boot_log("FAIL: SDL_UpdateWindowSurface");
-                    SDL_Log("LunaPulse: window surface update failed: %s", SDL_GetError());
-                    running = 0;
-                } else if (startup_frame <= 3) {
-                    char checkpoint[48];
+                if (startup_frame <= 3) {
+                    char checkpoint[64];
                     snprintf(checkpoint, sizeof(checkpoint),
-                             "FRAME %u: present", startup_frame);
+                             "FRAME %u: SDL_RenderPresent completed", startup_frame);
                     lp_boot_log(checkpoint);
                 }
                 /* Do not start background networking until a complete native
