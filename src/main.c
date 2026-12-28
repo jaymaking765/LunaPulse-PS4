@@ -2806,10 +2806,84 @@ static void draw_ui(SDL_Renderer *renderer) {
         }
         draw_rounded_rect(renderer, 808, 210, 1048, 690, 20, 24, 33, 18);
         draw_text_px(renderer, 856, 254, "YOUR LIBRARY", 17, accent_r, accent_g, accent_b);
-        draw_text_px(renderer, 856, 312, "Watchlist", 24, 242, 246, 252);
-        draw_text_px(renderer, 856, 360, "Saved titles are organized across your library.", 17, 174, 185, 199);
-        draw_text_px(renderer, 856, 456, "PRIVACY", 15, accent_r, accent_g, accent_b);
-        draw_text_px(renderer, 856, 498, "Profiles and preferences stay on this device.", 17, 174, 185, 199);
+        draw_text_px(renderer, 856, 304, "Watchlist", 24, 242, 246, 252);
+        {
+            int shown = 0;
+            int available = 0;
+            if (anilist_mutex && SDL_LockMutex(anilist_mutex) == 0) {
+                for (uint32_t saved_index = 0;
+                     saved_index < watchlist_ids_count && shown < 6;
+                     ++saved_index) {
+                    const AnilistMedia *media = NULL;
+                    size_t cover_slot = ANILIST_HERO_SLOT;
+                    int media_id = watchlist_ids[saved_index];
+                    char title[ANILIST_TITLE_CAP];
+                    for (size_t k = 0; k < anilist_count; ++k) {
+                        if (anilist_items[k].id == media_id) {
+                            media = &anilist_items[k];
+                            cover_slot = k;
+                            break;
+                        }
+                    }
+                    if (!media) {
+                        for (size_t k = 0; k < seasonal_count; ++k) {
+                            if (seasonal_items[k].id == media_id) {
+                                media = &seasonal_items[k];
+                                cover_slot = ANILIST_RESULT_CAP + k;
+                                break;
+                            }
+                        }
+                    }
+                    if (!media) {
+                        for (size_t k = 0; k < airing_count; ++k) {
+                            if (airing_items[k].media.id == media_id) {
+                                media = &airing_items[k].media;
+                                cover_slot = cover_slot_for_media(media_id);
+                                break;
+                            }
+                        }
+                    }
+                    if (!media) continue;
+                    ++available;
+                    snprintf(title, sizeof(title), "%.127s",
+                             media->english[0] ? media->english : media->romaji);
+                    {
+                        int row = shown;
+                        int x = 856;
+                        int y = 354 + row * 76;
+                        if (cover_slot < ANILIST_HERO_SLOT)
+                            draw_cached_cover(renderer, cover_slot, x, y, 42, 62);
+                        else
+                            draw_rounded_rect(renderer, x, y, 42, 62,
+                                              20, 24, 33, 8);
+                        draw_text_px(renderer, x + 60, y + 8, title, 16,
+                                     230, 235, 243);
+                        draw_text_px(renderer, x + 60, y + 34, "SAVED", 12,
+                                     accent_r, accent_g, accent_b);
+                    }
+                    ++shown;
+                }
+                SDL_UnlockMutex(anilist_mutex);
+            } else {
+                draw_text_px(renderer, 856, 364, "Library is temporarily unavailable.",
+                             17, 174, 185, 199);
+            }
+            if (watchlist_ids_count == 0) {
+                draw_text_px(renderer, 856, 372,
+                             "No saved anime yet. Browse titles and press Square to save.",
+                             16, 174, 185, 199);
+            } else if (shown == 0) {
+                draw_text_px(renderer, 856, 372,
+                             "Saved titles are waiting for the AniList catalog to load.",
+                             16, 174, 185, 199);
+            } else if (watchlist_ids_count > (uint32_t)shown) {
+                char more[96];
+                snprintf(more, sizeof(more), "%d of %u saved titles currently available",
+                         shown, (unsigned int)watchlist_ids_count);
+                draw_text_px(renderer, 856, 824, more, 14, 174, 185, 199);
+            }
+        }
+        draw_text_px(renderer, 856, 854, "Saved IDs remain on this console.", 13, 132, 148, 166);
     }
 
     if (detail_open) {
