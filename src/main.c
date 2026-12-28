@@ -35,6 +35,7 @@ static int selected_item = 0;
 static int detail_open = 0;
 static int settings_open = 0;
 static int settings_focus = 0;
+static int settings_category = 0;
 static int header_action_focus = -1;
 static int accent_color_index = 0, background_theme_index = 0;
 static int show_fps_counter = 0, debug_fps = 0, needs_redraw = 1;
@@ -1436,6 +1437,15 @@ static void toggle_setting(int index, int direction) {
             if (anilist_mutex) { SDL_LockMutex(anilist_mutex); clear_cover_cache(); SDL_UnlockMutex(anilist_mutex); }
             clear_panel_cache(); request_anilist_refresh(); break;
         case 9: show_fps_counter = !show_fps_counter; break;
+        case 10: autoplay_threshold += step; if (autoplay_threshold < 85) autoplay_threshold = 85; if (autoplay_threshold > 99) autoplay_threshold = 99; break;
+        case 11: layout_mode = (layout_mode + step + 3) % 3; break;
+        case 12: stream_link_enabled = !stream_link_enabled; break;
+        case 13: player_overlay_enabled = !player_overlay_enabled; break;
+        case 14: chapter_markers_enabled = !chapter_markers_enabled; break;
+        case 15: subtitles_enabled = !subtitles_enabled; break;
+        case 16: audio_language_index = (audio_language_index + step + 4) % 4; break;
+        case 17: subtitle_language_index = (subtitle_language_index + step + 4) % 4; break;
+        case 18: active_profile = (active_profile + step + 3) % 3; break;
         default: return;
     }
     if (index != 7) save_config();
@@ -1582,40 +1592,43 @@ static void draw_profile_picker(SDL_Renderer *renderer) {
 }
 
 static void draw_settings(SDL_Renderer *renderer) {
-    static const char *labels[] = {
-        "Autoplay next episode", "Skip opening intros", "HDR preference (SDR output)",
-        "Episode notifications", "AniList metadata", "Accent color", "Background theme",
-        "Custom manifest URL", "Clear cached artwork", "Show FPS counter"
-    };
     static const char *categories[] = {
         "ACCOUNT & PROFILE", "APPEARANCE", "LAYOUT & DISCOVERY",
         "PLAYBACK & UP NEXT", "PLAYER INTERFACE", "AUDIO & SUBTITLES"
     };
     static const char *descriptions[] = {
-        "Profile and metadata preferences",
-        "Accent and background appearance",
-        "Artwork and catalog sources",
-        "Episode behavior and alerts",
-        "Playback display preferences",
-        "Language and subtitle preferences"
+        "Profiles and AniList account data", "Theme, color and display",
+        "Catalog layout and artwork cache", "Episode behavior and timing",
+        "On-screen player preferences", "Language and subtitle defaults"
     };
-    const int values[] = {autoplay_enabled, skip_intro_enabled, hdr_enabled,
-        notifications_enabled, anilist_enabled, 0, 0, 0, 0, show_fps_counter};
-    int active_category = settings_focus <= 2 ? 3 :
-                          settings_focus <= 4 ? 0 :
-                          settings_focus <= 6 ? 1 : 2;
+    static const char *language_names[] = {"Auto", "English", "Japanese", "Spanish"};
+    static const char *layout_names[] = {"Poster grid", "Compact rows", "Wide cards"};
+    static const int category_items[6][4] = {
+        {18, 4, 3, -1}, {5, 6, 2, 9}, {11, 7, 8, -1},
+        {0, 1, 10, -1}, {12, 13, 14, -1}, {15, 16, 17, -1}
+    };
+    static const char *setting_labels[19] = {
+        "Autoplay next episode", "Skip opening intros", "HDR preference (SDR output)",
+        "Episode notifications", "AniList metadata", "Accent color", "Background theme",
+        "Custom manifest URL", "Clear cached artwork", "Show FPS counter",
+        "Autoplay threshold", "Home layout", "Stream link preference",
+        "Player overlays", "Chapter markers", "Subtitles enabled",
+        "Preferred audio language", "Preferred subtitle language", "Active profile"
+    };
+    static const char *profile_names_local[] = {"Alex", "Guest", "New Profile"};
+    int count = 0;
+    const int *items = category_items[settings_category];
+    while (count < 4 && items[count] >= 0) ++count;
+
     fill(renderer, 0, 0, SCREEN_W, SCREEN_H, background_r, background_g, background_b);
     draw_text_px(renderer, 64, 58, "Settings", 38, 242, 246, 252);
     draw_text_px(renderer, 64, 112, "Make LunaPulse feel like yours.", 18, 150, 163, 180);
 
-    /* Two-column settings hub: category context on the left, live controls
-       on the right. The existing ten controls and their input indices remain
-       unchanged so controller behavior and saved preferences stay compatible. */
     draw_rounded_rect(renderer, 64, 174, 520, 744, 18, 20, 27, 255);
-    draw_text_px(renderer, 100, 210, "PREFERENCES", 15, accent_r, accent_g, accent_b);
+    draw_text_px(renderer, 100, 210, "PREFERENCES  |  L1 / R1 TO SWITCH", 15, accent_r, accent_g, accent_b);
     for (int i = 0; i < 6; ++i) {
         int y = 264 + i * 94;
-        int selected = i == active_category;
+        int selected = i == settings_category;
         if (selected) {
             draw_rounded_rect(renderer, 88, y - 14, 472, 76, 12, 29, 48, 255);
             draw_rounded_outline(renderer, 88, y - 14, 472, 76,
@@ -1628,43 +1641,79 @@ static void draw_settings(SDL_Renderer *renderer) {
     }
 
     draw_rounded_rect(renderer, 610, 174, 1246, 744, 18, 20, 27, 255);
-    draw_text_px(renderer, 654, 210, categories[active_category], 16,
+    draw_text_px(renderer, 654, 210, categories[settings_category], 16,
                  accent_r, accent_g, accent_b);
     draw_text_px(renderer, 654, 246,
                  "UP / DOWN selects   LEFT / RIGHT changes   X confirms",
                  14, 145, 158, 178);
-    for (int i = 0; i < 10; ++i) {
-        int y = 300 + i * 53;
-        if (i == settings_focus) {
-            draw_rounded_rect(renderer, 638, y - 9, 1188, 46, 9, 29, 48, 255);
-            draw_rounded_outline(renderer, 638, y - 9, 1188, 46,
+
+    for (int row = 0; row < count; ++row) {
+        int id = items[row];
+        int y = 330 + row * 112;
+        char value[128] = "";
+        int is_toggle = 0, enabled = 0;
+        switch (id) {
+            case 0: enabled = autoplay_enabled; is_toggle = 1; break;
+            case 1: enabled = skip_intro_enabled; is_toggle = 1; break;
+            case 2: enabled = hdr_enabled; is_toggle = 1; break;
+            case 3: enabled = notifications_enabled; is_toggle = 1; break;
+            case 4: enabled = anilist_enabled; is_toggle = 1; break;
+            case 5: snprintf(value, sizeof(value), "%s", accent_color_names[accent_color_index]); break;
+            case 6: snprintf(value, sizeof(value), "%s", background_theme_names[background_theme_index]); break;
+            case 7: snprintf(value, sizeof(value), "%.96s", manifest_url); break;
+            case 8: snprintf(value, sizeof(value), "CLEAR CACHE"); break;
+            case 9: enabled = show_fps_counter; is_toggle = 1; break;
+            case 10: snprintf(value, sizeof(value), "%d%%", autoplay_threshold); break;
+            case 11: snprintf(value, sizeof(value), "%s", layout_names[layout_mode]); break;
+            case 12: enabled = stream_link_enabled; is_toggle = 1; break;
+            case 13: enabled = player_overlay_enabled; is_toggle = 1; break;
+            case 14: enabled = chapter_markers_enabled; is_toggle = 1; break;
+            case 15: enabled = subtitles_enabled; is_toggle = 1; break;
+            case 16: snprintf(value, sizeof(value), "%s", language_names[audio_language_index]); break;
+            case 17: snprintf(value, sizeof(value), "%s", language_names[subtitle_language_index]); break;
+            case 18: snprintf(value, sizeof(value), "%s", profile_names_local[active_profile]); break;
+            default: break;
+        }
+        if (row == settings_focus) {
+            draw_rounded_rect(renderer, 638, y - 12, 1188, 76, 9, 29, 48, 255);
+            draw_rounded_outline(renderer, 638, y - 12, 1188, 76,
                                  accent_r, accent_g, accent_b, 210, 2);
         }
-        draw_text_px(renderer, 670, y, labels[i], 16, 230, 235, 243);
-        if (i < 5 || i == 9) {
-            draw_pill(renderer, 1640, y - 7, 92, 30,
-                      values[i] ? 0 : 40, values[i] ? 91 : 48,
-                      values[i] ? 128 : 60);
-            draw_text_px(renderer, 1663, y + 1, values[i] ? "ON" : "OFF", 13,
-                         values[i] ? 242 : 174, values[i] ? 249 : 185,
-                         values[i] ? 255 : 199);
-        } else if (i == 5) {
-            draw_text_px(renderer, 1430, y, accent_color_names[accent_color_index],
-                         15, accent_r, accent_g, accent_b);
-        } else if (i == 6) {
-            draw_text_px(renderer, 1430, y, background_theme_names[background_theme_index],
-                         15, 220, 228, 239);
-        } else if (i == 7) {
-            draw_text_px(renderer, 1000, y, manifest_url, 13, 170, 183, 199);
-            draw_text_px(renderer, 1690, y, manifest_editing ? "EDITING" : "EDIT",
-                         13, accent_r, accent_g, accent_b);
-        } else if (i == 8) {
-            draw_text_px(renderer, 1690, y, "CLEAR", 13, accent_r, accent_g, accent_b);
+        draw_text_px(renderer, 670, y, setting_labels[id], 18, 230, 235, 243);
+        if (is_toggle) {
+            draw_pill(renderer, 1640, y - 5, 92, 30,
+                      enabled ? 0 : 40, enabled ? 91 : 48,
+                      enabled ? 128 : 60);
+            draw_text_px(renderer, 1663, y + 3, enabled ? "ON" : "OFF", 13,
+                         enabled ? 242 : 174, enabled ? 249 : 185,
+                         enabled ? 255 : 199);
+        } else {
+            draw_text_px(renderer, 1260, y, value, 16,
+                         id == 5 ? accent_r : 220,
+                         id == 5 ? accent_g : 228,
+                         id == 5 ? accent_b : 239);
+            if (id == 7) draw_text_px(renderer, 1690, y + 30,
+                                      manifest_editing ? "EDITING" : "EDIT",
+                                      13, accent_r, accent_g, accent_b);
         }
+        if (id == 18)
+            draw_text_px(renderer, 670, y + 34,
+                         "Profile selection only; separate profile storage is not yet available.",
+                         12, 132, 148, 166);
     }
     draw_text_px(renderer, 100, 874, "Saved on this PS4", 14, 132, 148, 166);
-    draw_text_px(renderer, 654, 874, "Config: /data/LunaPulse/config.json     O  BACK",
+    draw_text_px(renderer, 654, 874,
+                 "L1 / R1 CATEGORY     O BACK     Preferences saved automatically",
                  14, 132, 148, 166);
+
+    /* Appearance preview reflects theme and accent changes immediately. */
+    if (settings_category == 1) {
+        draw_rounded_rect(renderer, 654, 770, 1150, 64, 12,
+                          background_r, background_g, background_b, 255);
+        draw_pill(renderer, 680, 786, 36, 30, accent_r, accent_g, accent_b);
+        draw_text_px(renderer, 734, 790, "LIVE PREVIEW  LunaPulse", 16,
+                     242, 246, 252);
+    }
     if (manifest_editing) {
         draw_rounded_rect(renderer, 880, 315, 850, 530, background_r, background_g, background_b, 22);
         draw_text_px(renderer, 920, 342, "ON-SCREEN URL KEYBOARD", 17, accent_r, accent_g, accent_b);
@@ -2394,6 +2443,7 @@ static void open_settings(void) {
     settings_open = 1;
     header_action_focus = -1;
     settings_focus = 0;
+    settings_category = 0;
     detail_open = 0;
     content_focus = 0;
     manifest_editing = 0;
@@ -2821,11 +2871,25 @@ static void handle_dualshock4(void) {
                     finish_manifest_edit();
                 if (pressed & ORBIS_PAD_BUTTON_CIRCLE) close_current_view();
             } else {
+                static const int category_counts[6] = {3, 4, 3, 3, 3, 3};
+                if (pressed & ORBIS_PAD_BUTTON_L1) {
+                    settings_category = (settings_category + 5) % 6;
+                    settings_focus = 0;
+                }
+                if (pressed & ORBIS_PAD_BUTTON_R1) {
+                    settings_category = (settings_category + 1) % 6;
+                    settings_focus = 0;
+                }
                 if (direction == -2 || direction == 2)
-                    settings_focus = (settings_focus + (direction < 0 ? 9 : 1)) % 10;
-                if (direction == -1 || direction == 1) toggle_setting(settings_focus, direction);
-                if (pressed & ORBIS_PAD_BUTTON_CROSS)
-                    toggle_setting(settings_focus, 0);
+                    settings_focus = (settings_focus + (direction < 0 ? category_counts[settings_category] - 1 : 1)) % category_counts[settings_category];
+                if (direction == -1 || direction == 1) {
+                    static const int map[6][4] = {{18,4,3,-1},{5,6,2,9},{11,7,8,-1},{0,1,10,-1},{12,13,14,-1},{15,16,17,-1}};
+                    toggle_setting(map[settings_category][settings_focus], direction);
+                }
+                if (pressed & ORBIS_PAD_BUTTON_CROSS) {
+                    static const int map[6][4] = {{18,4,3,-1},{5,6,2,9},{11,7,8,-1},{0,1,10,-1},{12,13,14,-1},{15,16,17,-1}};
+                    toggle_setting(map[settings_category][settings_focus], 0);
+                }
                 if (pressed & ORBIS_PAD_BUTTON_CIRCLE) close_settings();
             }
             if (pressed & ORBIS_PAD_BUTTON_OPTIONS) close_settings();
@@ -3061,7 +3125,8 @@ static void handle_events(void) {
                         if (manifest_editing) {
                             move_manifest_focus(delta, 1);
                         } else {
-                            settings_focus = (settings_focus + delta + 10) % 10;
+                            static const int category_counts[6] = {3, 4, 3, 3, 3, 3};
+                            settings_focus = (settings_focus + delta + category_counts[settings_category]) % category_counts[settings_category];
                         }
                         break;
                     }
@@ -3071,7 +3136,8 @@ static void handle_events(void) {
                             move_manifest_focus(
                                 event.key.keysym.sym == SDLK_LEFT ? -1 : 1, 0);
                         } else {
-                            toggle_setting(settings_focus, event.key.keysym.sym == SDLK_LEFT ? -1 : 1);
+                            static const int map[6][4] = {{18,4,3,-1},{5,6,2,9},{11,7,8,-1},{0,1,10,-1},{12,13,14,-1},{15,16,17,-1}};
+                            toggle_setting(map[settings_category][settings_focus], event.key.keysym.sym == SDLK_LEFT ? -1 : 1);
                         }
                         break;
                     case SDLK_RETURN:
@@ -3079,7 +3145,16 @@ static void handle_events(void) {
                         if (manifest_editing) {
                             finish_manifest_edit();
                         } else {
-                            toggle_setting(settings_focus, 0);
+                            static const int map[6][4] = {{18,4,3,-1},{5,6,2,9},{11,7,8,-1},{0,1,10,-1},{12,13,14,-1},{15,16,17,-1}};
+                            toggle_setting(map[settings_category][settings_focus], 0);
+                        }
+                        break;
+                    case SDLK_PAGEUP:
+                    case SDLK_PAGEDOWN:
+                        if (!manifest_editing) {
+                            settings_category = (settings_category +
+                                (event.key.keysym.sym == SDLK_PAGEUP ? 5 : 1)) % 6;
+                            settings_focus = 0;
                         }
                         break;
                     case SDLK_BACKSPACE:
