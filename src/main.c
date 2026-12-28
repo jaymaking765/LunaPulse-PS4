@@ -93,6 +93,8 @@ static SDL_mutex *anilist_mutex = NULL;
 static SDL_Thread *anilist_thread = NULL;
 static SDL_Thread *trending_page_thread = NULL;
 static SDL_Thread *banner_thread = NULL;
+static SDL_Thread *cover_reload_thread = NULL;
+static int cover_reload_loading = 0;
 static int trending_page_loading = 0;
 static int trending_page_exhausted = 0;
 static int trending_page_next = 2;
@@ -124,6 +126,8 @@ typedef struct {
     size_t length;
     SDL_Texture *texture;
     uint32_t last_used;
+    Uint32 retry_after;
+    int reload_pending;
 } CoverSlot;
 static CoverSlot cover_slots[ANILIST_BROWSE_CAP + 1];
 static uint32_t cover_texture_clock = 0;
@@ -157,6 +161,7 @@ static int lp_contains_case(const char *text, const char *query);
 static void apply_theme_colors(void);
 static void clear_panel_cache(void);
 static void clear_cover_cache(void);
+static void reap_cover_reload_worker(void);
 static void request_anilist_refresh(void);
 static int copy_selected_media(AnilistMedia *out, size_t *cover_slot);
 void lp_boot_log(const char *step);
@@ -931,6 +936,92 @@ static int publish_media_cover(const AnilistMedia *media, size_t slot,
 }
 
 typedef struct {
+    size_t slot;
+    int media_id;
+    char cover_url[ANILIST_COVER_CAP];
+    char fallback_url[ANILIST_COVER_CAP];
+} CoverReloadJob;
+
+static int cover_reload_worker(void *opaque) {
+    CoverReloadJob *job = (CoverReloadJob *)opaque;
+    int result = -1;
+    if (job) {
+        result = publish_downloaded_cover(job->cover_url, job->slot,
+                                          "LRU_RELOAD", job->slot,
+                                          job->media_id, LP_COVER_MAX_BYTES);
+        if (result != 0 && job->fallback_url[0] &&
+            strcmp(job->cover_url, job->fallback_url) != 0) {
+            result = publish_downloaded_cover(job->fallback_url, job->slot,
+                                              "LRU_RELOAD_FALLBACK",
+                                              job->slot, job->media_id,
+                                              LP_COVER_MAX_BYTES);
+        }
+        if (anilist_mutex && SDL_LockMutex(anilist_mutex) == 0) {
+            if (job->slot < sizeof(cover_slots) / sizeof(cover_slots[0])) {
+                cover_slots[job->slot].reload_pending = 0;
+                cover_slots[job->slot].retry_after =
+                    result == 0 ? 0 : SDL_GetTicks() + 5000;
+            }
+            cover_reload_loading = 0;
+            ++anilist_revision;
+            SDL_UnlockMutex(anilist_mutex);
+        }
+        free(job);
+    }
+    return result;
+}
+
+/* Called with anilist_mutex held by draw_cached_cover. */
+static void request_cover_reload(size_t slot) {
+    const AnilistMedia *media = NULL;
+    CoverReloadJob *job;
+    if (slot >= ANILIST_HERO_SLOT || cover_reload_loading ||
+        cover_reload_thread || cover_slots[slot].reload_pending ||
+        (cover_slots[slot].retry_after != 0 &&
+         (Sint32)(SDL_GetTicks() - cover_slots[slot].retry_after) < 0))
+        return;
+    if (slot < anilist_count) {
+        media = &anilist_items[slot];
+    } else if (slot >= ANILIST_RESULT_CAP &&
+               slot - ANILIST_RESULT_CAP < seasonal_count) {
+        media = &seasonal_items[slot - ANILIST_RESULT_CAP];
+    }
+    if (!media || !media->cover_url[0]) return;
+
+    job = (CoverReloadJob *)calloc(1, sizeof(*job));
+    if (!job) return;
+    job->slot = slot;
+    job->media_id = media->id;
+    snprintf(job->cover_url, sizeof(job->cover_url), "%s", media->cover_url);
+    snprintf(job->fallback_url, sizeof(job->fallback_url), "%s",
+             media->extra_large_cover_url);
+    cover_slots[slot].reload_pending = 1;
+    cover_reload_loading = 1;
+    cover_reload_thread = SDL_CreateThread(cover_reload_worker,
+                                           "LunaPulseCoverReload", job);
+    if (!cover_reload_thread) {
+        cover_slots[slot].reload_pending = 0;
+        cover_reload_loading = 0;
+        cover_slots[slot].retry_after = SDL_GetTicks() + 5000;
+        free(job);
+        SDL_Log("LunaPulse: could not start artwork reload: %s", SDL_GetError());
+    }
+}
+
+static void reap_cover_reload_worker(void) {
+    int loading = 0;
+    if (!cover_reload_thread || !anilist_mutex) return;
+    if (SDL_LockMutex(anilist_mutex) == 0) {
+        loading = cover_reload_loading;
+        SDL_UnlockMutex(anilist_mutex);
+    }
+    if (!loading) {
+        SDL_WaitThread(cover_reload_thread, NULL);
+        cover_reload_thread = NULL;
+    }
+}
+
+typedef struct {
     char url[ANILIST_BANNER_CAP];
     int media_id;
 } BannerJob;
@@ -1113,6 +1204,8 @@ static void clear_cover_cache(void) {
         cover_slots[i].bytes = NULL;
         cover_slots[i].length = 0;
         cover_slots[i].last_used = 0;
+        cover_slots[i].retry_after = 0;
+        cover_slots[i].reload_pending = 0;
     }
     cover_texture_clock = 0;
 }
@@ -1127,6 +1220,9 @@ static void draw_cached_cover(SDL_Renderer *renderer, size_t index,
         index >= sizeof(cover_slots) / sizeof(cover_slots[0]))
         return;
     destination = (SDL_Rect){x, y, width, height};
+    if (!cover_slots[index].texture && !cover_slots[index].bytes &&
+        index < ANILIST_HERO_SLOT)
+        request_cover_reload(index);
     if (!cover_slots[index].texture && cover_slots[index].bytes &&
         cover_decode_budget > 0) {
         char crumb[112];
@@ -1136,7 +1232,8 @@ static void draw_cached_cover(SDL_Renderer *renderer, size_t index,
         for (size_t i = 0; i < ANILIST_HERO_SLOT + 1; ++i) {
             if (!cover_slots[i].texture) continue;
             ++texture_count;
-            if (i != index &&
+            /* Preserve the focused hero banner; poster slots can reload. */
+            if (i != index && i != ANILIST_HERO_SLOT &&
                 (!oldest || (int32_t)(cover_slots[i].last_used -
                                       oldest->last_used) < 0))
                 oldest = &cover_slots[i];
@@ -1362,6 +1459,11 @@ static void request_anilist_refresh(void) {
     if (banner_thread) {
         SDL_WaitThread(banner_thread, NULL);
         banner_thread = NULL;
+    }
+    if (cover_reload_thread) {
+        SDL_WaitThread(cover_reload_thread, NULL);
+        cover_reload_thread = NULL;
+        cover_reload_loading = 0;
     }
     if (SDL_LockMutex(anilist_mutex) == 0) {
         trending_page_next = 2;
@@ -3755,6 +3857,7 @@ int main(int argc, char **argv) {
             }
             handle_events();
             handle_dualshock4();
+            reap_cover_reload_worker();
             update_focused_banner();
             maybe_request_trending_page();
             {
@@ -3880,6 +3983,11 @@ int main(int argc, char **argv) {
     if (banner_thread) {
         SDL_WaitThread(banner_thread, NULL);
         banner_thread = NULL;
+    }
+    if (cover_reload_thread) {
+        SDL_WaitThread(cover_reload_thread, NULL);
+        cover_reload_thread = NULL;
+        cover_reload_loading = 0;
     }
     if (trending_page_thread) {
         SDL_WaitThread(trending_page_thread, NULL);
