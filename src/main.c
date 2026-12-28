@@ -3069,8 +3069,11 @@ static void close_current_view(void) {
 }
 
 static int stick_axis(uint8_t value) {
-    if (value < 45) return -1;
-    if (value > 210) return 1;
+    /* DS4 stick samples are centered near 128. The old 45/210 thresholds
+       required roughly two-thirds travel, making ordinary stick movement
+       feel unresponsive. Keep a centered dead zone, then accept normal input. */
+    if (value < 96) return -1;
+    if (value > 160) return 1;
     return 0;
 }
 
