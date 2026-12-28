@@ -3797,14 +3797,10 @@ int main(int argc, char **argv) {
         SDL_Log("LunaPulse: initial surface clear failed: %s", SDL_GetError());
     } else {
         lp_boot_log("BOOT FRAME: obsidian SDL_RenderClear returned");
-        /* Keep the existing OpenOrbis surface presentation sequence. */
+        /* The software renderer presents this window surface itself.
+           Do not submit a second explicit window-surface update here. */
         SDL_RenderPresent(renderer);
-        if (SDL_UpdateWindowSurface(window) != 0) {
-            lp_boot_log("FAIL: BOOT FRAME SDL_UpdateWindowSurface");
-            SDL_Log("LunaPulse: initial window update failed: %s", SDL_GetError());
-        } else {
-            lp_boot_log("BOOT FRAME: obsidian window surface updated");
-        }
+        lp_boot_log("BOOT FRAME: obsidian surface presented");
     }
 
     SDL_Log("Startup stage: software renderer created");
@@ -3937,20 +3933,12 @@ int main(int argc, char **argv) {
                 if (startup_frame <= 3) lp_boot_log("FRAME: calling draw_ui");
                 draw_ui(renderer);
                 if (startup_frame <= 3) lp_boot_log("FRAME: draw_ui returned");
-                /* SDL_RenderPresent performs SDL_UpdateWindowSurface for
-                   this software renderer. A second explicit update double-
-                   submits the PS4 framebuffer flip and can crash the console. */
+                /* SDL_RenderPresent owns presentation for this software
+                   renderer. A second SDL_UpdateWindowSurface would submit the
+                   PS4 framebuffer twice and can crash the console. */
                 SDL_RenderPresent(renderer);
-                if (SDL_UpdateWindowSurface(window) != 0) {
-                    lp_boot_log("FAIL: SDL_UpdateWindowSurface");
-                    SDL_Log("LunaPulse: window surface update failed: %s", SDL_GetError());
-                    running = 0;
-                } else if (startup_frame <= 3) {
-                    char checkpoint[64];
-                    snprintf(checkpoint, sizeof(checkpoint),
-                             "FRAME %u: window surface updated", startup_frame);
-                    lp_boot_log(checkpoint);
-                }
+                if (startup_frame <= 3)
+                    lp_boot_log("FRAME: software renderer presented surface");
                 /* Do not start background networking until a complete native
                    frame has reached the PS4 window surface. This keeps the
                    first render independent of worker scheduling and locks. */
