@@ -3607,6 +3607,7 @@ static void handle_dualshock4(void) {
                 profile_watchlist_offset = 0;
                 selected_item = 0;
                 content_focus = 0;
+                direction_repeat(0);
             }
             if (pressed & ORBIS_PAD_BUTTON_CIRCLE) close_current_view();
         } else if (scene == LP_SCENE_PLAYER) {
@@ -3878,6 +3879,7 @@ static void handle_dualshock4(void) {
         content_focus = 0;
         selected_nav = 0;
         selected_item = 0;
+        direction_repeat(0);
     }
     if (pressed & ORBIS_PAD_BUTTON_R3) {
         notifications_open = 1;
