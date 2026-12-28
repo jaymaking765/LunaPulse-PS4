@@ -68,6 +68,8 @@ static void test_invalid_json(void)
     size_t count = 99;
     static const char *invalid[] = {
         "{broken",
+        "\\v{\\\"data\\\":{\\\"Page\\\":{\\\"media\\\":[]}}}",
+        "{\\\"data\\\":{\\\"Page\\\":{\\\"media\\\":[{\\\"id\\\":1\\f}]}}}",
         "{\"data\":{\"Page\":{\"media\":[,]}}}",
         "{\"data\":{\"Page\":{\"media\":[{} ,]}}}",
         "{\"data\":{\"Page\":{\"media\":[{\"id\":truegarbage}]}}}",
