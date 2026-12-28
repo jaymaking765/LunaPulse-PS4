@@ -8,9 +8,9 @@ static void test_valid_response(void)
     const char *json =
         "{\"data\":{\"Page\":{\"media\":["
         "{\"id\":101,\"title\":{\"romaji\":\"A \\u0026 B\",\"english\":\"A & B\"},"
-        "\"coverImage\":{\"large\":\"https://img.test/a.jpg\"},\"bannerImage\":\"https://img.test/banner.jpg\",\"episodes\":12,\"averageScore\":87},"
+        "\"coverImage\":{\"large\":\"https://img.test/a-large.jpg\",\"extraLarge\":\"https://img.test/a-extra.jpg\"},\"bannerImage\":\"https://img.test/banner.jpg\",\"episodes\":12,\"averageScore\":87},"
         "{\"id\":102,\"title\":{\"romaji\":\"Second\",\"english\":null},"
-        "\"coverImage\":{\"large\":null},\"episodes\":null,\"averageScore\":null}]}}}";
+        "\"coverImage\":{\"large\":null,\"extraLarge\":\"https://img.test/second-extra.jpg\"},\"episodes\":null,\"averageScore\":null}]}}}";
     AnilistMedia out[6];
     size_t count = 0;
 
@@ -18,9 +18,12 @@ static void test_valid_response(void)
     assert(count == 2);
     assert(out[0].id == 101 && out[0].episodes == 12 && out[0].average_score == 87);
     assert(strcmp(out[0].romaji, "A & B") == 0);
-    assert(strcmp(out[0].cover_url, "https://img.test/a.jpg") == 0);
+    assert(strcmp(out[0].cover_url, "https://img.test/a-extra.jpg") == 0);
+    assert(strcmp(out[0].extra_large_cover_url, "https://img.test/a-large.jpg") == 0);
     assert(strcmp(out[0].banner_url, "https://img.test/banner.jpg") == 0);
     assert(out[1].id == 102 && out[1].episodes == 12 && out[1].english[0] == '\0');
+    assert(strcmp(out[1].cover_url, "https://img.test/second-extra.jpg") == 0);
+    assert(out[1].extra_large_cover_url[0] == '\0');
 }
 
 
