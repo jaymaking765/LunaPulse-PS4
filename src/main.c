@@ -116,12 +116,17 @@ static int anilist_error = 0;
 static uint32_t anilist_revision = 0;
 
 #define LP_COVER_MAX_BYTES (2u * 1024u * 1024u)
+/* Keep decoded cover textures bounded; the least-recently-used texture is
+   released on the render thread when the cache reaches this limit. */
+#define LP_COVER_TEXTURE_CAPACITY 24
 typedef struct {
     uint8_t *bytes;
     size_t length;
     SDL_Texture *texture;
+    uint32_t last_used;
 } CoverSlot;
 static CoverSlot cover_slots[ANILIST_BROWSE_CAP + 1];
+static uint32_t cover_texture_clock = 0;
 static unsigned int cover_decode_budget = 1;
 static int pad_handle = -1;
 static int32_t pad_user_id = ORBIS_USER_SERVICE_USER_ID_INVALID;
@@ -1107,11 +1112,14 @@ static void clear_cover_cache(void) {
         free(cover_slots[i].bytes);
         cover_slots[i].bytes = NULL;
         cover_slots[i].length = 0;
+        cover_slots[i].last_used = 0;
     }
+    cover_texture_clock = 0;
 }
 
 /* Called while draw_ui owns anilist_mutex, so the worker cannot replace
-   this slot during decode or texture presentation. */
+   this slot during decode or texture presentation. All texture creation and
+   eviction stays on the SDL render thread. */
 static void draw_cached_cover(SDL_Renderer *renderer, size_t index,
                                int x, int y, int width, int height) {
     SDL_Rect destination;
@@ -1123,6 +1131,21 @@ static void draw_cached_cover(SDL_Renderer *renderer, size_t index,
         cover_decode_budget > 0) {
         char crumb[112];
         SDL_Texture *created;
+        size_t texture_count = 0;
+        CoverSlot *oldest = NULL;
+        for (size_t i = 0; i < ANILIST_HERO_SLOT + 1; ++i) {
+            if (!cover_slots[i].texture) continue;
+            ++texture_count;
+            if (i != index &&
+                (!oldest || (int32_t)(cover_slots[i].last_used -
+                                      oldest->last_used) < 0))
+                oldest = &cover_slots[i];
+        }
+        if (texture_count >= LP_COVER_TEXTURE_CAPACITY && oldest) {
+            SDL_DestroyTexture(oldest->texture);
+            oldest->texture = NULL;
+            oldest->last_used = 0;
+        }
         snprintf(crumb, sizeof(crumb), "RENDER: decode slot=%u bytes=%u begin",
                  (unsigned int)index, (unsigned int)cover_slots[index].length);
         lp_boot_log(crumb);
@@ -1134,6 +1157,7 @@ static void draw_cached_cover(SDL_Renderer *renderer, size_t index,
         free(cover_slots[index].bytes);
         cover_slots[index].bytes = NULL;
         cover_slots[index].length = 0;
+        if (created) cover_slots[index].last_used = ++cover_texture_clock;
         ++anilist_revision;
         snprintf(crumb, sizeof(crumb), "RENDER: texture slot=%u %s",
                  (unsigned int)index, created ? "created" : "FAILED");
@@ -1143,6 +1167,7 @@ static void draw_cached_cover(SDL_Renderer *renderer, size_t index,
                     (unsigned int)index, SDL_GetError());
     }
     if (cover_slots[index].texture) {
+        cover_slots[index].last_used = ++cover_texture_clock;
         int texture_w = 0, texture_h = 0;
         SDL_Rect source;
         if (SDL_QueryTexture(cover_slots[index].texture, NULL, NULL,
