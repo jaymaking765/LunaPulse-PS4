@@ -3381,12 +3381,26 @@ static int lp_contains_case(const char *text, const char *query) {
 }
 
 static int browse_media_matches_search(const AnilistMedia *media, const char *query) {
+    char normalized[96];
+    size_t start = 0, end, length;
     if (!media) return 0;
-    if (!query || !query[0]) return 1;
+    if (!query) return 1;
+
+    /* Ignore accidental spaces around a search term. Keep the displayed
+       input unchanged; normalize only the text used for matching. */
+    while (query[start] && isspace((unsigned char)query[start])) ++start;
+    end = strlen(query);
+    while (end > start && isspace((unsigned char)query[end - 1])) --end;
+    length = end - start;
+    if (length == 0) return 1;
+    if (length >= sizeof(normalized)) length = sizeof(normalized) - 1;
+    memcpy(normalized, query + start, length);
+    normalized[length] = '\0';
+
     /* Search both title variants so an English display title does not hide
        a result when the user types its Romaji title (or vice versa). */
-    return lp_contains_case(media->english, query) ||
-           lp_contains_case(media->romaji, query);
+    return lp_contains_case(media->english, normalized) ||
+           lp_contains_case(media->romaji, normalized);
 }
 
 static void activate_main_selection(void) {
