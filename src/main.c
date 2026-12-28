@@ -2901,10 +2901,11 @@ static void draw_ui(SDL_Renderer *renderer) {
         draw_text_px(renderer, 856, 254, "YOUR LIBRARY", 17, accent_r, accent_g, accent_b);
         draw_text_px(renderer, 856, 304, "Watchlist", 24, 242, 246, 252);
         {
+            int visible_index = 0;
             int shown = 0;
             if (anilist_mutex && SDL_LockMutex(anilist_mutex) == 0) {
                 for (uint32_t saved_index = 0;
-                     saved_index < watchlist_ids_count && shown < 6;
+                     saved_index < watchlist_ids_count;
                      ++saved_index) {
                     const AnilistMedia *media = NULL;
                     size_t cover_slot = ANILIST_HERO_SLOT;
@@ -2936,24 +2937,35 @@ static void draw_ui(SDL_Renderer *renderer) {
                         }
                     }
                     if (!media) continue;
-                    snprintf(title, sizeof(title), "%.127s",
-                             media->english[0] ? media->english : media->romaji);
                     {
-                        int row = shown;
-                        int x = 856;
-                        int y = 354 + row * 76;
-                        if (cover_slot < ANILIST_HERO_SLOT)
-                            draw_cached_cover(renderer, cover_slot, x, y, 42, 62);
-                        else
-                            draw_rounded_rect(renderer, x, y, 42, 62,
-                                              20, 24, 33, 8);
-                        draw_text_px(renderer, x + 60, y + 8, title, 16,
-                                     230, 235, 243);
-                        draw_text_px(renderer, x + 60, y + 34, "SAVED", 12,
-                                     accent_r, accent_g, accent_b);
+                        int row = visible_index - profile_watchlist_offset;
+                        snprintf(title, sizeof(title), "%.127s",
+                                 media->english[0] ? media->english : media->romaji);
+                        if (row >= 0 && row < 6) {
+                            int x = 856;
+                            int y = 354 + row * 76;
+                            if (content_focus && profile_library_focus &&
+                                selected_item == visible_index + 3) {
+                                draw_rounded_rect(renderer, x - 12, y - 6, 900, 70,
+                                                  8, 29, 48, 18);
+                                draw_rounded_outline(renderer, x - 12, y - 6,
+                                                     900, 70, accent_r, accent_g,
+                                                     accent_b, 18, 2);
+                            }
+                            if (cover_slot < ANILIST_HERO_SLOT)
+                                draw_cached_cover(renderer, cover_slot, x, y, 42, 62);
+                            else
+                                draw_rounded_rect(renderer, x, y, 42, 62,
+                                                  20, 24, 33, 8);
+                            draw_text_px(renderer, x + 60, y + 8, title, 16,
+                                         230, 235, 243);
+                            draw_text_px(renderer, x + 60, y + 34, "SAVED", 12,
+                                         accent_r, accent_g, accent_b);
+                        }
                     }
-                    ++shown;
+                    ++visible_index;
                 }
+                shown = visible_index;
                 SDL_UnlockMutex(anilist_mutex);
             } else {
                 draw_text_px(renderer, 856, 364, "Library is temporarily unavailable.",
@@ -2967,14 +2979,21 @@ static void draw_ui(SDL_Renderer *renderer) {
                 draw_text_px(renderer, 856, 372,
                              "Saved titles are waiting for the AniList catalog to load.",
                              16, 174, 185, 199);
-            } else if (watchlist_ids_count > (uint32_t)shown) {
+            } else if (shown > 6) {
                 char more[96];
-                snprintf(more, sizeof(more), "%d of %u saved titles currently available",
-                         shown, (unsigned int)watchlist_ids_count);
+                snprintf(more, sizeof(more), "Showing %d-%d of %d loaded titles",
+                         profile_watchlist_offset + 1,
+                         profile_watchlist_offset + 6 < shown
+                             ? profile_watchlist_offset + 6 : shown,
+                         shown);
                 draw_text_px(renderer, 856, 824, more, 14, 174, 185, 199);
             }
         }
-        draw_text_px(renderer, 856, 854, "Saved IDs remain on this console.", 13, 132, 148, 166);
+        draw_text_px(renderer, 856, 854,
+                     content_focus && profile_library_focus
+                         ? "X: Open title   Square: Remove from watchlist"
+                         : "Use left/right to focus the library; saved IDs stay on this console.",
+                     13, 132, 148, 166);
     }
 
     if (detail_open) {
