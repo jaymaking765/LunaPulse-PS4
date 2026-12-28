@@ -3845,6 +3845,10 @@ int main(int argc, char **argv) {
         SDL_WaitThread(banner_thread, NULL);
         banner_thread = NULL;
     }
+    if (trending_page_thread) {
+        SDL_WaitThread(trending_page_thread, NULL);
+        trending_page_thread = NULL;
+    }
     if (anilist_thread) {
         SDL_WaitThread(anilist_thread, NULL);
         anilist_thread = NULL;
