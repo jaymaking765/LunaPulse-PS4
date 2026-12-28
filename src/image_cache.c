@@ -1,14 +1,9 @@
 #include "image_cache.h"
 
-#include <errno.h>
-#include <fcntl.h>
 #include <limits.h>
 #include <stdint.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 /* Keep the decoder self-contained: the PS4 artwork path uses memory buffers
    only, and supports the JPEG/PNG formats returned by AniList's CDN. */
@@ -28,148 +23,6 @@ extern void lp_boot_log(const char *step);
 #define LP_IMAGE_MAX_PIXELS (3u * 1024u * 1024u)
 
 #define LP_IMAGE_CACHE_DIR "/data/LunaPulse/cache"
-
-/* Create both levels because some installs may not have created the
-   application data directory before the first artwork request. */
-static int lp_image_cache_make_directory(void)
-{
-    if (mkdir("/data/LunaPulse", 0777) != 0 && errno != EEXIST)
-        return -1;
-    if (mkdir(LP_IMAGE_CACHE_DIR, 0777) != 0 && errno != EEXIST)
-        return -1;
-    return 0;
-}
-
-static int lp_image_cache_path(int media_id, char *path, size_t capacity,
-                               const char *suffix)
-{
-    int written;
-    if (media_id <= 0 || !path || !capacity || !suffix) return -1;
-    written = snprintf(path, capacity, LP_IMAGE_CACHE_DIR "/%d%s",
-                       media_id, suffix);
-    return written > 0 && (size_t)written < capacity ? 0 : -1;
-}
-
-/* Return 1 for a cache hit, 0 for a miss, and -1 for an I/O/allocation error.
-   The caller owns *bytes and must free it. */
-int lp_image_cache_read_disk(int media_id, uint8_t **bytes, size_t *length)
-{
-    char path[96];
-    struct stat info;
-    uint8_t *buffer;
-    size_t offset = 0;
-    int fd;
-
-    if (bytes) *bytes = NULL;
-    if (length) *length = 0;
-    if (!bytes || !length || media_id <= 0) return -1;
-    if (lp_image_cache_make_directory() != 0 ||
-        lp_image_cache_path(media_id, path, sizeof(path), ".img") != 0)
-        return -1;
-
-    fd = open(path, O_RDONLY);
-    if (fd < 0) return errno == ENOENT ? 0 : -1;
-    if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) ||
-        info.st_size < 4 || (uint64_t)info.st_size > LP_IMAGE_MAX_BYTES) {
-        close(fd);
-        return 0;
-    }
-
-    buffer = (uint8_t *)malloc((size_t)info.st_size);
-    if (!buffer) {
-        close(fd);
-        return -1;
-    }
-
-    while (offset < (size_t)info.st_size) {
-        ssize_t got = read(fd, buffer + offset, (size_t)info.st_size - offset);
-        if (got < 0 && errno == EINTR) continue;
-        if (got <= 0) {
-            free(buffer);
-            close(fd);
-            return 0;
-        }
-        offset += (size_t)got;
-    }
-    close(fd);
-
-    /* Only cache JPEG and PNG payloads accepted by the network decoder. */
-    if (!((buffer[0] == 0xff && buffer[1] == 0xd8 && buffer[2] == 0xff) ||
-          (buffer[0] == 0x89 && buffer[1] == 'P' &&
-           buffer[2] == 'N' && buffer[3] == 'G'))) {
-        free(buffer);
-        return 0;
-    }
-
-    *bytes = buffer;
-    *length = offset;
-    return 1;
-}
-
-/* Store raw downloaded artwork atomically. A temporary file prevents a
-   power loss or interrupted write from leaving a truncated .img cache entry. */
-int lp_image_cache_write_disk(int media_id, const void *bytes, size_t length)
-{
-    char path[96];
-    char temporary[112];
-    size_t offset = 0;
-    int fd;
-    int written;
-
-    if (media_id <= 0 || !bytes || length < 4 ||
-        length > LP_IMAGE_MAX_BYTES)
-        return -1;
-    if (!((((const uint8_t *)bytes)[0] == 0xff &&
-           ((const uint8_t *)bytes)[1] == 0xd8 &&
-           ((const uint8_t *)bytes)[2] == 0xff) ||
-          (((const uint8_t *)bytes)[0] == 0x89 &&
-           ((const uint8_t *)bytes)[1] == 'P' &&
-           ((const uint8_t *)bytes)[2] == 'N' &&
-           ((const uint8_t *)bytes)[3] == 'G')))
-        return -1;
-
-    if (lp_image_cache_make_directory() != 0 ||
-        lp_image_cache_path(media_id, path, sizeof(path), ".img") != 0)
-        return -1;
-    written = snprintf(temporary, sizeof(temporary),
-                       LP_IMAGE_CACHE_DIR "/%d.tmp", media_id);
-    if (written <= 0 || (size_t)written >= sizeof(temporary)) return -1;
-
-    fd = open(temporary, O_WRONLY | O_CREAT | O_TRUNC, 0666);
-    if (fd < 0) return -1;
-
-    while (offset < length) {
-        ssize_t count = write(fd, (const uint8_t *)bytes + offset,
-                              length - offset);
-        if (count < 0 && errno == EINTR) continue;
-        if (count <= 0) {
-            close(fd);
-            unlink(temporary);
-            return -1;
-        }
-        offset += (size_t)count;
-    }
-
-    {
-        int sync_result = fsync(fd);
-        int close_result = close(fd);
-        if (sync_result != 0 || close_result != 0) {
-            unlink(temporary);
-            return -1;
-        }
-    }
-    if (rename(temporary, path) != 0) {
-        unlink(temporary);
-        return -1;
-    }
-    return 0;
-}
-
-int lp_image_cache_init(void)
-{
-    /* stb_image has no global codec initialization requirement. */
-    return 0;
-}
 
 /* Bilinear resampling in straight RGBA space. The output dimensions never
    exceed max_width/max_height and the source is already dimension-bounded. */
