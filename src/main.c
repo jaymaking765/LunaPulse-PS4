@@ -4451,12 +4451,23 @@ static void handle_events(void) {
                         break;
                     }
                     if (!content_focus && header_action_focus >= 0 && event.key.keysym.sym == SDLK_DOWN) {
-                        if (header_action_focus == 0) open_search();
-                        else if (header_action_focus == 1) notifications_open = 1;
-                        else selected_nav = 4;
-                profile_library_focus = 0;
-                profile_watchlist_offset = 0;
-                selected_item = 0;
+                        int action = header_action_focus;
+                        header_action_focus = -1;
+                        if (action == 0) {
+                            open_search();
+                        } else if (action == 1) {
+                            notifications_open = 1;
+                        } else {
+                            selected_nav = 4;
+                            profile_library_focus = 0;
+                            profile_watchlist_offset = 0;
+                            selected_item = 0;
+                            content_focus = 0;
+                        }
+                    } else if (!content_focus && header_action_focus >= 0) {
+                        /* Header action focus is horizontal; Up must not move
+                           the underlying page or change its selected tab. */
+                        break;
                     } else if (selected_nav == 0)
                         home_vertical_focus(event.key.keysym.sym == SDLK_UP ? -1 : 1);
                     else if (content_focus)
