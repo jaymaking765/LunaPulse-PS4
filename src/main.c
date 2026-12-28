@@ -3831,6 +3831,10 @@ static void handle_dualshock4(void) {
 
     if (pressed & ORBIS_PAD_BUTTON_CROSS) {
         activate_main_selection();
+        /* A selection can enter a modal/detail/player scene. Start its
+           navigation with a fresh repeat delay instead of inheriting a
+           direction that was held on the previous screen. */
+        direction_repeat(0);
     }
     if (pressed & ORBIS_PAD_BUTTON_SQUARE) {
         if (content_focus && !detail_open) {
@@ -3858,6 +3862,7 @@ static void handle_dualshock4(void) {
     }
     if (pressed & ORBIS_PAD_BUTTON_OPTIONS) {
         open_settings();
+        direction_repeat(0);
     }
     if (pressed & ORBIS_PAD_BUTTON_L3) {
         detail_open = 0;
@@ -3867,6 +3872,7 @@ static void handle_dualshock4(void) {
     }
     if (pressed & ORBIS_PAD_BUTTON_R3) {
         notifications_open = 1;
+        direction_repeat(0);
     }
 }
 static void handle_events(void) {
