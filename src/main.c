@@ -3690,7 +3690,23 @@ static void handle_dualshock4(void) {
         if (pressed & ORBIS_PAD_BUTTON_L1) detail_change_page(-1);
         if (pressed & ORBIS_PAD_BUTTON_R1) detail_change_page(1);
         if (pressed & ORBIS_PAD_BUTTON_CROSS) activate_main_selection();
-        if (pressed & ORBIS_PAD_BUTTON_SQUARE) toggle_selected_watchlist();
+        if (pressed & ORBIS_PAD_BUTTON_SQUARE) {
+            toggle_selected_watchlist();
+            /* Removing a Profile title from its details overlay changes the
+               visible watchlist length too; keep the underlying selection valid. */
+            if (selected_nav == 4) {
+                int count = content_item_count();
+                if (count <= 3) {
+                    profile_library_focus = 0;
+                    selected_item = 0;
+                    profile_watchlist_offset = 0;
+                } else if (selected_item >= count) {
+                    selected_item = count - 1;
+                    if (selected_item - 3 < profile_watchlist_offset)
+                        profile_watchlist_offset = selected_item - 3;
+                }
+            }
+        }
         if (pressed & ORBIS_PAD_BUTTON_CIRCLE) close_current_view();
         if (pressed & ORBIS_PAD_BUTTON_OPTIONS) open_settings();
         return;
