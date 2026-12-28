@@ -4066,7 +4066,7 @@ static void reset_browse_search_selection(void) {
             const AnilistMedia *media = i < anilist_count
                 ? &anilist_items[i]
                 : &seasonal_items[i - anilist_count];
-            if (browse_media_matches_search(media, search_query)) {
+            if (browse_media_matches_filters(media, search_query)) {
                 selected_item = (int)i;
                 break;
             }
