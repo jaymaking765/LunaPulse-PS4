@@ -4516,8 +4516,7 @@ int main(int argc, char **argv) {
 
     /* Keep startup deliberately minimal while diagnosing PS4 launch freezes.
        Do not initialize SDL game-controller or audio subsystems here. */
-    lp_boot_log("setting SDL render hint");
-    SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
+    lp_boot_log("using SDL window renderer; no software-only hint");
     lp_boot_log("calling SDL_Init(SDL_INIT_VIDEO)");
     SDL_Log("LunaPulse: entering SDL_Init");
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
@@ -4536,8 +4535,9 @@ int main(int argc, char **argv) {
         lp_boot_log("boot-log mutex unavailable; stdio remains line-flushed");
     SDL_Log("Startup stage: SDL video initialized");
 
-    /* Match the OpenOrbis SDL2 sample: use a window surface rather than
-       relying on fullscreen renderer presentation behavior. */
+    /* Create a renderer attached to the PS4 window so SDL_RenderPresent
+       submits frames through the active video backend, not an off-screen
+       SDL_Surface. Prefer accelerated/vsync, then try SDL's default flags. */
     lp_boot_log("calling SDL_CreateWindow");
     SDL_Log("Startup stage: creating window");
     SDL_Window *window = SDL_CreateWindow(
@@ -4554,56 +4554,59 @@ int main(int argc, char **argv) {
     lp_boot_log("SDL window created");
 
     SDL_Log("Startup stage: window created");
-    /* This is the surface-renderer sequence used by OpenOrbis' own SDL2
-       sample: SDL_GetWindowSurface + SDL_CreateSoftwareRenderer. */
-    lp_boot_log("calling SDL_GetWindowSurface");
-    SDL_Surface *window_surface = SDL_GetWindowSurface(window);
-    if (!window_surface) {
-        lp_boot_log("FAIL: SDL_GetWindowSurface");
-        SDL_Log("LunaPulse: window surface unavailable: %s", SDL_GetError());
-        SDL_DestroyWindow(window);
-        lp_log_shutdown();
-        SDL_Quit();
-        return 3;
-    }
-    lp_boot_log("window surface acquired");
-
-    lp_boot_log("calling SDL_CreateSoftwareRenderer");
-    SDL_Renderer *renderer = SDL_CreateSoftwareRenderer(window_surface);
+    lp_boot_log("calling SDL_CreateRenderer accelerated+vsync");
+    SDL_Renderer *renderer = SDL_CreateRenderer(
+        window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (!renderer) {
-        lp_boot_log("FAIL: SDL_CreateSoftwareRenderer");
-        SDL_Log("LunaPulse: software surface renderer creation failed: %s", SDL_GetError());
+        char error[256];
+        snprintf(error, sizeof(error), "%s", SDL_GetError());
+        SDL_Log("LunaPulse: accelerated renderer unavailable: %s", error);
+        lp_boot_log("SDL_CreateRenderer accelerated+vsync failed; trying default flags");
+        renderer = SDL_CreateRenderer(window, -1, 0);
+    }
+    if (!renderer) {
+        lp_boot_log("FAIL: SDL_CreateRenderer accelerated and default paths");
+        SDL_Log("LunaPulse: window renderer creation failed: %s", SDL_GetError());
         SDL_DestroyWindow(window);
         lp_log_shutdown();
         SDL_Quit();
         return 4;
     }
-    lp_boot_log("software renderer created");
 
-    /* Present a native first-light frame immediately. This deliberately
-       bypasses fonts, catalog state, image decoding, and draw_ui so the
-       PS4 display path is exercised before any optional startup work. */
     {
-        char surface_info[96];
-        snprintf(surface_info, sizeof(surface_info),
-                 "BOOT FRAME: window surface size=%dx%d pitch=%d",
-                 window_surface->w, window_surface->h, window_surface->pitch);
-        lp_boot_log(surface_info);
+        SDL_RendererInfo info;
+        memset(&info, 0, sizeof(info));
+        if (SDL_GetRendererInfo(renderer, &info) == 0) {
+            char renderer_info[256];
+            snprintf(renderer_info, sizeof(renderer_info),
+                     "RENDERER: name=%s flags=0x%08x",
+                     info.name ? info.name : "(unnamed)",
+                     (unsigned int)info.flags);
+            lp_boot_log(renderer_info);
+            SDL_Log("LunaPulse: renderer=%s flags=0x%08x",
+                    info.name ? info.name : "(unnamed)",
+                    (unsigned int)info.flags);
+        } else {
+            SDL_Log("LunaPulse: SDL_GetRendererInfo failed: %s", SDL_GetError());
+            lp_boot_log("RENDERER: SDL_GetRendererInfo failed");
+        }
     }
+    lp_boot_log("window renderer created");
+
+    /* Present a native first-light frame immediately, before fonts, artwork,
+       or catalog work. SDL_RenderPresent now targets the window renderer. */
     lp_boot_log("BOOT FRAME: drawing obsidian startup background");
     SDL_SetRenderDrawColor(renderer, 11, 13, 18, 255);
     if (SDL_RenderClear(renderer) != 0) {
         lp_boot_log("FAIL: BOOT FRAME SDL_RenderClear");
-        SDL_Log("LunaPulse: initial surface clear failed: %s", SDL_GetError());
+        SDL_Log("LunaPulse: initial renderer clear failed: %s", SDL_GetError());
     } else {
-        lp_boot_log("BOOT FRAME: obsidian SDL_RenderClear returned");
-        /* The software renderer presents this window surface itself.
-           Do not submit a second explicit window-surface update here. */
+        lp_boot_log("BOOT FRAME: SDL_RenderClear returned");
         SDL_RenderPresent(renderer);
-        lp_boot_log("BOOT FRAME: obsidian surface presented");
+        lp_boot_log("BOOT FRAME: window renderer presented");
     }
 
-    SDL_Log("Startup stage: software renderer created");
+    SDL_Log("Startup stage: window renderer created");
     /* A missing font or artwork decoder must not prevent the native UI from
        starting; catalog networking is launched on the owned worker below. */
     lp_boot_log("initializing native font atlas");
@@ -4735,12 +4738,11 @@ int main(int argc, char **argv) {
                 if (startup_frame <= 3) lp_boot_log("FRAME: calling draw_ui");
                 draw_ui(renderer);
                 if (startup_frame <= 3) lp_boot_log("FRAME: draw_ui returned");
-                /* SDL_RenderPresent owns presentation for this software
-                   renderer. A second SDL_UpdateWindowSurface would submit the
-                   PS4 framebuffer twice and can crash the console. */
+                /* The window renderer owns PS4 display submission. Do not
+                   mix this with SDL_UpdateWindowSurface. */
                 SDL_RenderPresent(renderer);
                 if (startup_frame <= 3)
-                    lp_boot_log("FRAME: software renderer presented surface");
+                    lp_boot_log("FRAME: window renderer presented");
                 /* Do not start background networking until a complete native
                    frame has reached the PS4 window surface. This keeps the
                    first render independent of worker scheduling and locks. */
