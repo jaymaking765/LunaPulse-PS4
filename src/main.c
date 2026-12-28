@@ -3560,8 +3560,34 @@ int main(int argc, char **argv) {
                 /* Move the catalog by a whole-pixel row offset. Four-pixel
                    easing keeps motion smooth without fractional text positions. */
                 int target_scroll = (selected_nav == 0 && home_focus_zone == 4) ? 320 : 0;
-                int browse_target = (selected_nav == 1 && selected_item / 6 > 1)
-                    ? ((selected_item / 6) - 1) * 338 : 0;
+                int browse_position = selected_item;
+                if (selected_nav == 1 && search_query[0] && anilist_mutex) {
+                    int visible_position = 0;
+                    int found_position = -1;
+                    if (SDL_LockMutex(anilist_mutex) == 0) {
+                        size_t total = anilist_count + seasonal_count;
+                        if (total > ANILIST_RESULT_CAP * 2)
+                            total = ANILIST_RESULT_CAP * 2;
+                        for (size_t i = 0; i < total; ++i) {
+                            const AnilistMedia *media = i < anilist_count
+                                ? &anilist_items[i]
+                                : &seasonal_items[i - anilist_count];
+                            const char *name = media->english[0]
+                                ? media->english : media->romaji;
+                            if (!lp_contains_case(name, search_query))
+                                continue;
+                            if ((int)i == selected_item) {
+                                found_position = visible_position;
+                                break;
+                            }
+                            ++visible_position;
+                        }
+                        SDL_UnlockMutex(anilist_mutex);
+                    }
+                    browse_position = found_position >= 0 ? found_position : 0;
+                }
+                int browse_target = (selected_nav == 1 && browse_position / 6 > 1)
+                    ? ((browse_position / 6) - 1) * 338 : 0;
                 if (browse_scroll_y < browse_target) {
                     browse_scroll_y += 8;
                     if (browse_scroll_y > browse_target) browse_scroll_y = browse_target;
