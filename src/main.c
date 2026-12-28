@@ -3341,6 +3341,26 @@ int main(int argc, char **argv) {
     }
     lp_boot_log("software renderer created");
 
+    /* Present a native first-light frame immediately. This deliberately
+       bypasses fonts, catalog state, image decoding, and draw_ui so the
+       PS4 display path is exercised before any optional startup work. */
+    lp_boot_log("BOOT FRAME: clearing native window surface");
+    SDL_SetRenderDrawColor(renderer, 11, 13, 18, 255);
+    if (SDL_RenderClear(renderer) != 0) {
+        lp_boot_log("FAIL: BOOT FRAME SDL_RenderClear");
+        SDL_Log("LunaPulse: initial surface clear failed: %s", SDL_GetError());
+    } else {
+        lp_boot_log("BOOT FRAME: SDL_RenderClear returned");
+        SDL_RenderPresent(renderer);
+        lp_boot_log("BOOT FRAME: SDL_RenderPresent returned");
+        if (SDL_UpdateWindowSurface(window) != 0) {
+            lp_boot_log("FAIL: BOOT FRAME SDL_UpdateWindowSurface");
+            SDL_Log("LunaPulse: initial window update failed: %s", SDL_GetError());
+        } else {
+            lp_boot_log("BOOT FRAME: window surface updated");
+        }
+    }
+
     SDL_Log("Startup stage: software renderer created");
     /* A missing font or artwork decoder must not prevent the native UI from
        starting; catalog networking is launched on the owned worker below. */
