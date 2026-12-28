@@ -986,7 +986,8 @@ static void request_cover_reload(size_t slot) {
                slot - ANILIST_RESULT_CAP < seasonal_count) {
         media = &seasonal_items[slot - ANILIST_RESULT_CAP];
     }
-    if (!media || !media->cover_url[0]) return;
+    if (!media || (!media->cover_url[0] &&
+                   !media->extra_large_cover_url[0])) return;
 
     job = (CoverReloadJob *)calloc(1, sizeof(*job));
     if (!job) return;
