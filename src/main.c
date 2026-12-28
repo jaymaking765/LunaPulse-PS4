@@ -697,7 +697,7 @@ static int content_item_count(void) {
 static const char *selected_item_title(void) {
     static char title[ANILIST_TITLE_CAP];
     if (selected_nav == 2 && anilist_mutex) {
-        SDL_LockMutex(anilist_mutex);
+        if (SDL_LockMutex(anilist_mutex) != 0) return "Loading...";
         if (selected_item >= 0 && (size_t)selected_item < airing_count) {
             const AnilistMedia *media = &airing_items[selected_item].media;
             snprintf(title, sizeof(title), "%.127s",
@@ -708,7 +708,7 @@ static const char *selected_item_title(void) {
         SDL_UnlockMutex(anilist_mutex);
     }
     if ((selected_nav == 0 || selected_nav == 1) && anilist_mutex) {
-        SDL_LockMutex(anilist_mutex);
+        if (SDL_LockMutex(anilist_mutex) != 0) return "Loading...";
         if (selected_nav == 0 && selected_item >= 6 &&
             (size_t)(selected_item - 6) < seasonal_count) {
             const AnilistMedia *media = &seasonal_items[selected_item - 6];
@@ -2239,7 +2239,10 @@ static void poster_card(SDL_Renderer *r, int x, int y, int w, int h,
     int score = 0;
     draw_rounded_rect(r, x, y, w, h, 20, 24, 33, 12);
     if (cover_index < ANILIST_HERO_SLOT && anilist_mutex) {
-        SDL_LockMutex(anilist_mutex);
+        if (SDL_LockMutex(anilist_mutex) != 0) {
+            draw_poster_fallback(r, x, y + 44, w, h - 44, index);
+            return;
+        }
         if (cover_index < ANILIST_RESULT_CAP &&
             cover_index < anilist_count) {
             const AnilistMedia *media = &anilist_items[cover_index];
@@ -2529,7 +2532,11 @@ static void draw_ui(SDL_Renderer *renderer) {
             size_t browse_trending_count = 0, browse_seasonal_count = 0;
             size_t browse_count = 0;
             int browse_loading = 0;
-            SDL_LockMutex(anilist_mutex);
+            if (SDL_LockMutex(anilist_mutex) != 0) {
+                draw_text_px(renderer, 64, search_open ? 426 : 366,
+                             "Catalog is temporarily unavailable", 18, 174, 185, 199);
+                goto browse_catalog_done;
+            }
             browse_trending_count = anilist_count;
             browse_seasonal_count = seasonal_count;
             browse_count = browse_trending_count + browse_seasonal_count;
@@ -2547,7 +2554,8 @@ static void draw_ui(SDL_Renderer *renderer) {
                     int x, y;
                     size_t cover_slot;
                     int watchlist_index = (int)(i % WATCHLIST_ITEMS_PER_SECTION);
-                    if (anilist_mutex) SDL_LockMutex(anilist_mutex);
+                    if (!anilist_mutex || SDL_LockMutex(anilist_mutex) != 0)
+                        break;
                     if (i < browse_trending_count) {
                         const AnilistMedia *media = &anilist_items[i];
                         snprintf(title, sizeof(title), "%.127s",
@@ -2560,7 +2568,7 @@ static void draw_ui(SDL_Renderer *renderer) {
                                  media->english[0] ? media->english : media->romaji);
                         cover_slot = ANILIST_RESULT_CAP + seasonal_index;
                     }
-                    if (anilist_mutex) SDL_UnlockMutex(anilist_mutex);
+                    SDL_UnlockMutex(anilist_mutex);
                     if (!lp_contains_case(title, search_query)) continue;
                     x = 64 + (visible_index % 6) * 300;
                     y = (search_open ? 390 : 330) +
@@ -2582,7 +2590,11 @@ static void draw_ui(SDL_Renderer *renderer) {
             draw_text_px(renderer, 64, 310, "Schedule service unavailable", 18, 205, 174, 174);
         } else {
             static const char *weekdays[] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
-            SDL_LockMutex(anilist_mutex);
+            if (SDL_LockMutex(anilist_mutex) != 0) {
+                draw_text_px(renderer, 64, 310, "Schedule is temporarily unavailable",
+                             18, 174, 185, 199);
+                goto schedule_catalog_done;
+            }
             if (airing_count == 0) {
                 draw_text_px(renderer, 64, 310,
                              anilist_loading ? "Loading this week's airings..." :
@@ -2617,6 +2629,7 @@ static void draw_ui(SDL_Renderer *renderer) {
                                          accent_r, accent_g, accent_b, 18, 3);
             }
             SDL_UnlockMutex(anilist_mutex);
+            schedule_catalog_done: ;
         }
     } else if (selected_nav == 3) {
         static const char *authors[] = {"LunaPulse Picks", "Anime Club", "Watch Party"};
@@ -2707,9 +2720,12 @@ static void draw_ui(SDL_Renderer *renderer) {
         /* Two-column 1080p details layout: portrait artwork on the left,
            complete metadata and a wrapped synopsis on the right. */
         if (anilist_mutex && has_detail_media && detail_cover_slot < ANILIST_HERO_SLOT) {
-            SDL_LockMutex(anilist_mutex);
-            draw_cached_cover(renderer, detail_cover_slot, 310, 218, 250, 360);
-            SDL_UnlockMutex(anilist_mutex);
+            if (SDL_LockMutex(anilist_mutex) == 0) {
+                draw_cached_cover(renderer, detail_cover_slot, 310, 218, 250, 360);
+                SDL_UnlockMutex(anilist_mutex);
+            } else {
+                draw_rounded_rect(renderer, 310, 218, 250, 360, 20, 24, 33, 18);
+            }
         } else {
             draw_rounded_rect(renderer, 310, 218, 250, 360, 20, 24, 33, 18);
         }
