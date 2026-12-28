@@ -1573,6 +1573,16 @@ static void request_anilist_refresh(void) {
         cover_reload_thread = NULL;
         cover_reload_loading = 0;
     }
+    /* Catalog indices are invalid as soon as the old snapshot is cleared.
+       Reset UI selection/scroll state on the main thread before publishing the
+       replacement catalog, so a shorter refresh cannot leave focus out of range. */
+    selected_item = 0;
+    home_focus_zone = 0;
+    home_scroll_y = 0;
+    browse_scroll_y = 0;
+    profile_library_focus = 0;
+    profile_watchlist_offset = 0;
+
     if (SDL_LockMutex(anilist_mutex) == 0) {
         trending_page_next = 2;
         trending_page_exhausted = 0;
