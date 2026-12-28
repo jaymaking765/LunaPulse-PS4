@@ -1991,8 +1991,13 @@ static void draw_ui(SDL_Renderer *renderer) {
         char hero_description[ANILIST_DESCRIPTION_CAP] = "";
         AnilistMedia focused_media;
         size_t focused_slot = ANILIST_HERO_SLOT;
+        lp_boot_log("HOME: before copy_selected_media");
         int has_focused_media = copy_selected_media(&focused_media, &focused_slot);
+        lp_boot_log(has_focused_media ? "HOME: copy_selected_media found media" :
+                                       "HOME: copy_selected_media returned no media");
+        lp_boot_log("HOME: before hero background fill");
         fill(renderer, 0, 104, SCREEN_W, 220, background_r, background_g, background_b);
+        lp_boot_log("HOME: hero background fill returned");
         if (has_focused_media) {
             const char *live = focused_media.english[0] ?
                                focused_media.english : focused_media.romaji;
@@ -2002,7 +2007,9 @@ static void draw_ui(SDL_Renderer *renderer) {
             snprintf(hero_description, sizeof(hero_description), "%.1023s",
                      focused_media.description);
         } else if (anilist_mutex) {
+            lp_boot_log("HOME: waiting for fallback catalog lock");
             SDL_LockMutex(anilist_mutex);
+            lp_boot_log("HOME: acquired fallback catalog lock");
             if (anilist_count > 0) {
                 const AnilistMedia *hero = &anilist_items[0];
                 const char *live = hero->english[0] ? hero->english : hero->romaji;
@@ -2013,18 +2020,24 @@ static void draw_ui(SDL_Renderer *renderer) {
                          hero->description);
             }
             SDL_UnlockMutex(anilist_mutex);
+            lp_boot_log("HOME: released fallback catalog lock");
         }
         if (anilist_mutex) {
+            lp_boot_log("HOME: waiting for banner cover lock");
             SDL_LockMutex(anilist_mutex);
+            lp_boot_log("HOME: acquired banner cover lock");
             draw_cached_cover(renderer,
                 has_focused_media && banner_display_id == focused_media.id ?
                 ANILIST_HERO_SLOT :
                 (has_focused_media && focused_slot < ANILIST_HERO_SLOT ?
                  focused_slot : ANILIST_HERO_SLOT),
                 672, 104, 1248, 220);
+            lp_boot_log("HOME: banner cover draw returned");
             SDL_UnlockMutex(anilist_mutex);
+            lp_boot_log("HOME: released banner cover lock");
         }
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        lp_boot_log("HOME: entering hero fades and text");
         for (int x = 0; x < 1120; x += 20) {
             float t = (float)x / 1120.0f;
             Uint8 alpha = (Uint8)(255.0f * (1.0f - t) * (1.0f - t));
@@ -2072,6 +2085,7 @@ static void draw_ui(SDL_Renderer *renderer) {
         /* The top navigation and hero remain pinned. Only the poster catalog
            scrolls, inside its own viewport, so rows cannot paint over the
            pinned header or bottom help bar. All offsets are integer pixels. */
+        lp_boot_log("HOME: hero and summary cards completed; entering poster catalog");
         {
             SDL_Rect catalog_viewport = {0, 396, SCREEN_W, 642};
             SDL_RenderSetClipRect(renderer, &catalog_viewport);
@@ -2094,6 +2108,7 @@ static void draw_ui(SDL_Renderer *renderer) {
             }
             SDL_RenderSetClipRect(renderer, NULL);
         }
+        lp_boot_log("HOME: poster catalog completed");
     } else if (selected_nav == 1) {
         draw_text_px(renderer, 64, 126, "Browse", 38, 244, 247, 252);
         if (search_open) {
