@@ -2087,26 +2087,36 @@ static void draw_ui(SDL_Renderer *renderer) {
            pinned header or bottom help bar. All offsets are integer pixels. */
         lp_boot_log("HOME: hero and summary cards completed; entering poster catalog");
         {
-            SDL_Rect catalog_viewport = {0, 396, SCREEN_W, 642};
-            SDL_RenderSetClipRect(renderer, &catalog_viewport);
-            draw_text_px(renderer, 64, 400 - home_scroll_y, "Trending Now", 21, 244, 247, 252);
-            draw_text_px(renderer, 250, 406 - home_scroll_y, "LIVE FROM ANILIST", 12, 125, 141, 161);
+            /* The OpenOrbis software-renderer clip command can hit an unset
+               viewport in its command queue. Keep drawing within the content
+               region by submitting only complete rows that fit on screen. */
+            int trending_heading_y = 400 - home_scroll_y;
+            int seasonal_heading_y = 710 - home_scroll_y;
+            if (trending_heading_y >= 396 && trending_heading_y + 24 <= 1038) {
+                draw_text_px(renderer, 64, trending_heading_y, "Trending Now", 21, 244, 247, 252);
+                draw_text_px(renderer, 250, trending_heading_y + 6, "LIVE FROM ANILIST", 12, 125, 141, 161);
+            }
             for (int i = 0; i < 6; ++i) {
                 int x = 64 + i * 304;
-                poster_card(renderer, x, 430 - home_scroll_y, 185, 265, i, (size_t)i,
-                            home_focus_zone == 3 && selected_item == i,
-                            home_catalog_ready ? "Anime title" : "Loading");
+                int y = 430 - home_scroll_y;
+                if (y >= 396 && y + 265 <= 1038)
+                    poster_card(renderer, x, y, 185, 265, i, (size_t)i,
+                                home_focus_zone == 3 && selected_item == i,
+                                home_catalog_ready ? "Anime title" : "Loading");
             }
-            draw_text_px(renderer, 64, 710 - home_scroll_y, "This Season", 21, 244, 247, 252);
-            draw_text_px(renderer, 250, 716 - home_scroll_y, "SEASONAL ANILIST PICKS", 12, 125, 141, 161);
+            if (seasonal_heading_y >= 396 && seasonal_heading_y + 24 <= 1038) {
+                draw_text_px(renderer, 64, seasonal_heading_y, "This Season", 21, 244, 247, 252);
+                draw_text_px(renderer, 250, seasonal_heading_y + 6, "SEASONAL ANILIST PICKS", 12, 125, 141, 161);
+            }
             for (int i = 0; i < 6; ++i) {
                 size_t slot = ANILIST_RESULT_CAP + (size_t)i;
                 int x = 64 + i * 304;
-                poster_card(renderer, x, 740 - home_scroll_y, 185, 265, i, slot,
-                            home_focus_zone == 4 && selected_item == i,
-                            home_season_ready ? "Season title" : "Loading");
+                int y = 740 - home_scroll_y;
+                if (y >= 396 && y + 265 <= 1038)
+                    poster_card(renderer, x, y, 185, 265, i, slot,
+                                home_focus_zone == 4 && selected_item == i,
+                                home_season_ready ? "Season title" : "Loading");
             }
-            SDL_RenderSetClipRect(renderer, NULL);
         }
         lp_boot_log("HOME: poster catalog completed");
     } else if (selected_nav == 1) {
@@ -3391,10 +3401,15 @@ int main(int argc, char **argv) {
            Do not call SDL_UpdateWindowSurface again: the PS4 backend's flip
            path must run exactly once for each rendered frame. */
         SDL_RenderPresent(renderer);
-        lp_boot_log("BOOT FRAME: SDL_RenderPresent returned (window surface update included)");
-        lp_boot_log("BOOT FRAME: holding magenta screen for 2 seconds");
-        SDL_Delay(2000);
-        lp_boot_log("BOOT FRAME: magenta diagnostic hold complete");
+        if (SDL_UpdateWindowSurface(window) != 0) {
+            lp_boot_log("FAIL: BOOT FRAME SDL_UpdateWindowSurface");
+            SDL_Log("LunaPulse: initial window update failed: %s", SDL_GetError());
+        } else {
+            lp_boot_log("BOOT FRAME: magenta window surface updated");
+            lp_boot_log("BOOT FRAME: holding magenta screen for 2 seconds");
+            SDL_Delay(2000);
+            lp_boot_log("BOOT FRAME: magenta diagnostic hold complete");
+        }
     }
 
     SDL_Log("Startup stage: software renderer created");
@@ -3494,10 +3509,14 @@ int main(int argc, char **argv) {
                    this software renderer. A second explicit update double-
                    submits the PS4 framebuffer flip and can crash the console. */
                 SDL_RenderPresent(renderer);
-                if (startup_frame <= 3) {
+                if (SDL_UpdateWindowSurface(window) != 0) {
+                    lp_boot_log("FAIL: SDL_UpdateWindowSurface");
+                    SDL_Log("LunaPulse: window surface update failed: %s", SDL_GetError());
+                    running = 0;
+                } else if (startup_frame <= 3) {
                     char checkpoint[64];
                     snprintf(checkpoint, sizeof(checkpoint),
-                             "FRAME %u: SDL_RenderPresent completed", startup_frame);
+                             "FRAME %u: window surface updated", startup_frame);
                     lp_boot_log(checkpoint);
                 }
                 /* Do not start background networking until a complete native
