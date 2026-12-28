@@ -3797,8 +3797,21 @@ static void handle_dualshock4(void) {
         activate_main_selection();
     }
     if (pressed & ORBIS_PAD_BUTTON_SQUARE) {
-        if (content_focus && !detail_open)
+        if (content_focus && !detail_open) {
             toggle_selected_watchlist();
+            if (selected_nav == 4 && profile_library_focus) {
+                int count = content_item_count();
+                if (count <= 3) {
+                    profile_library_focus = 0;
+                    selected_item = 0;
+                    profile_watchlist_offset = 0;
+                } else if (selected_item >= count) {
+                    selected_item = count - 1;
+                    if (selected_item - 3 < profile_watchlist_offset)
+                        profile_watchlist_offset = selected_item - 3;
+                }
+            }
+        }
     }
     if (pressed & ORBIS_PAD_BUTTON_CIRCLE) {
         close_current_view();
