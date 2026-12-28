@@ -3199,6 +3199,7 @@ static void close_settings(void) {
         SDL_StopTextInput();
     }
     settings_open = 0;
+    direction_repeat(0);
 }
 
 static void open_search(void) {
@@ -3385,6 +3386,8 @@ static void close_current_view(void) {
         selected_nav = 0;
         selected_item = 0;
     }
+    /* Do not carry a held direction's repeat deadline across view changes. */
+    direction_repeat(0);
 }
 
 static int stick_axis(uint8_t value) {
