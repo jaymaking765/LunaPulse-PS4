@@ -2923,7 +2923,6 @@ static void draw_ui(SDL_Renderer *renderer) {
 
 static uint64_t ui_signature(void) {
     uint64_t signature = 1469598103934665603ULL;
-    const unsigned char *watchlist_bytes = (const unsigned char *)watchlist;
     size_t i;
 #define LP_HASH_VALUE(value) do { \
     signature = (signature ^ (uint64_t)(value)) * 1099511628211ULL; \
@@ -2960,7 +2959,9 @@ static uint64_t ui_signature(void) {
     LP_HASH_VALUE(community_votes[1]);
     LP_HASH_VALUE(community_votes[2]);
     for (i = 0; manifest_url[i]; ++i) LP_HASH_VALUE(manifest_url[i]);
-    for (i = 0; i < sizeof(watchlist); ++i) LP_HASH_VALUE(watchlist_bytes[i]);
+    LP_HASH_VALUE(watchlist_ids_count);
+    for (i = 0; i < watchlist_ids_count; ++i)
+        LP_HASH_VALUE((uint32_t)watchlist_ids[i]);
     if (anilist_mutex && SDL_LockMutex(anilist_mutex) == 0) {
         LP_HASH_VALUE(anilist_revision);
         LP_HASH_VALUE(anilist_count);
