@@ -104,6 +104,7 @@ static int trending_page_error = 0;
 static int banner_loading = 0;
 static int banner_requested_id = -1;
 static int banner_display_id = -1;
+static Uint32 banner_retry_after = 0;
 static AnilistMedia anilist_items[ANILIST_RESULT_CAP];
 static AnilistMedia seasonal_items[ANILIST_SEASONAL_CAP];
 typedef struct {
@@ -1069,7 +1070,17 @@ static int focused_banner_worker(void *opaque) {
                                           "FOCUSED_BANNER", 0, 0,
                                           ANILIST_BANNER_MAX_BYTES);
         if (anilist_mutex && SDL_LockMutex(anilist_mutex) == 0) {
-            if (result == 0) banner_display_id = job->media_id;
+            if (result == 0) {
+                banner_display_id = job->media_id;
+                banner_retry_after = 0;
+            } else {
+                /* A failed banner must be eligible for a later retry even if
+                   the same anime remains focused. Back off to avoid a request
+                   on every frame while the CDN or network is unavailable. */
+                if (banner_requested_id == job->media_id)
+                    banner_requested_id = -1;
+                banner_retry_after = SDL_GetTicks() + 5000;
+            }
             banner_loading = 0;
             ++anilist_revision;
             SDL_UnlockMutex(anilist_mutex);
@@ -1085,6 +1096,7 @@ static void update_focused_banner(void) {
     AnilistMedia media;
     BannerJob *job;
     int loading;
+    Uint32 retry_after;
     if (selected_nav != 0 || scene != LP_SCENE_MAIN || !anilist_mutex)
         return;
     if (!copy_selected_media(&media, NULL) || media.id <= 0 ||
@@ -1093,8 +1105,12 @@ static void update_focused_banner(void) {
 
     if (SDL_LockMutex(anilist_mutex) != 0) return;
     loading = banner_loading || anilist_loading;
+    retry_after = banner_retry_after;
     SDL_UnlockMutex(anilist_mutex);
-    if (media.id == banner_requested_id || loading) return;
+    if (media.id == banner_requested_id || loading ||
+        (retry_after != 0 &&
+         (Sint32)(SDL_GetTicks() - retry_after) < 0))
+        return;
 
     if (banner_thread) {
         SDL_WaitThread(banner_thread, NULL);
@@ -1128,6 +1144,7 @@ static void update_focused_banner(void) {
         if (SDL_LockMutex(anilist_mutex) == 0) {
             banner_loading = 0;
             banner_requested_id = -1;
+            banner_retry_after = SDL_GetTicks() + 5000;
             SDL_UnlockMutex(anilist_mutex);
         }
         free(job);
@@ -1512,6 +1529,7 @@ static void request_anilist_refresh(void) {
         banner_loading = 0;
         banner_requested_id = -1;
         banner_display_id = -1;
+        banner_retry_after = 0;
         anilist_count = 0;
         seasonal_count = 0;
         airing_count = 0;
