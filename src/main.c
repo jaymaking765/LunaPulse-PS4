@@ -120,6 +120,8 @@ static int anilist_error = 0;
 static uint32_t anilist_revision = 0;
 
 #define LP_COVER_MAX_BYTES (2u * 1024u * 1024u)
+/* Bound undecoded RAM artwork across all slots, including the hero banner. */
+#define LP_COVER_RAM_BYTES_CAP (16u * 1024u * 1024u)
 /* Keep decoded cover textures bounded; the least-recently-used texture is
    released on the render thread when the cache reaches this limit. */
 #define LP_COVER_TEXTURE_CAPACITY 24
@@ -905,6 +907,23 @@ static int publish_downloaded_cover(const char *url, size_t slot,
         free(owned_buffer);
         lp_boot_log("ARTWORK: catalog mutex lock failed at handoff");
         return -5;
+    }
+    {
+        size_t cached_bytes = 0;
+        size_t previous_size = cover_slots[slot].length;
+        for (size_t i = 0; i < ANILIST_HERO_SLOT + 1; ++i) {
+            if (cover_slots[i].bytes)
+                cached_bytes += cover_slots[i].length;
+        }
+        if (cached_bytes < previous_size ||
+            cached_bytes - previous_size > LP_COVER_RAM_BYTES_CAP ||
+            image_size > LP_COVER_RAM_BYTES_CAP -
+                         (cached_bytes - previous_size)) {
+            SDL_UnlockMutex(anilist_mutex);
+            free(owned_buffer);
+            lp_boot_log("ARTWORK: RAM cache budget reached; image deferred");
+            return -6;
+        }
     }
     free(cover_slots[slot].bytes);
     cover_slots[slot].bytes = owned_buffer;
