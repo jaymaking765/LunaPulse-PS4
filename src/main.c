@@ -2780,11 +2780,11 @@ static void draw_ui(SDL_Renderer *renderer) {
             for (int i = 0; i < 9; ++i) {
                 int widths[] = {74, 64, 108, 82, 82, 112, 104, 92, 92};
                 draw_pill(renderer, x, search_open ? 286 : 226, widths[i], 38,
-                          ((i == browse_media_type_filter) || (i == 6 && browse_genre_filter >= 0) || (i == 7 && browse_year_filter >= 0)) ? accent_r : 20, ((i == browse_media_type_filter) || (i == 6 && browse_genre_filter >= 0) || (i == 7 && browse_year_filter >= 0)) ? accent_g : 24,
-                          ((i == browse_media_type_filter) || (i == 6 && browse_genre_filter >= 0) || (i == 7 && browse_year_filter >= 0)) ? accent_b : 33);
+                          ((i == browse_media_type_filter) || (i == 6 && browse_genre_filter >= 0) || (i == 7 && browse_year_filter >= 0) || (i == 8 && browse_sort_mode != 0)) ? accent_r : 20, ((i == browse_media_type_filter) || (i == 6 && browse_genre_filter >= 0) || (i == 7 && browse_year_filter >= 0) || (i == 8 && browse_sort_mode != 0)) ? accent_g : 24,
+                          ((i == browse_media_type_filter) || (i == 6 && browse_genre_filter >= 0) || (i == 7 && browse_year_filter >= 0) || (i == 8 && browse_sort_mode != 0)) ? accent_b : 33);
                 draw_text_px(renderer, x + 16, search_open ? 297 : 237, filters[i], 14,
-                             ((i == browse_media_type_filter) || (i == 6 && browse_genre_filter >= 0) || (i == 7 && browse_year_filter >= 0)) ? 255 : 190, ((i == browse_media_type_filter) || (i == 6 && browse_genre_filter >= 0) || (i == 7 && browse_year_filter >= 0)) ? 255 : 201,
-                             ((i == browse_media_type_filter) || (i == 6 && browse_genre_filter >= 0) || (i == 7 && browse_year_filter >= 0)) ? 255 : 216);
+                             ((i == browse_media_type_filter) || (i == 6 && browse_genre_filter >= 0) || (i == 7 && browse_year_filter >= 0) || (i == 8 && browse_sort_mode != 0)) ? 255 : 190, ((i == browse_media_type_filter) || (i == 6 && browse_genre_filter >= 0) || (i == 7 && browse_year_filter >= 0) || (i == 8 && browse_sort_mode != 0)) ? 255 : 201,
+                             ((i == browse_media_type_filter) || (i == 6 && browse_genre_filter >= 0) || (i == 7 && browse_year_filter >= 0) || (i == 8 && browse_sort_mode != 0)) ? 255 : 216);
                 x += widths[i] + 12;
             }
         }
