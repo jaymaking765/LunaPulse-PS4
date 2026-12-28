@@ -3365,14 +3365,14 @@ int main(int argc, char **argv) {
 
     lp_boot_log("initializing optional DualShock 4 input");
     initialize_dualshock4();
-    lp_boot_log("starting optional AniList worker");
-    request_anilist_refresh();
+    lp_boot_log("AniList worker deferred until first frame is presented");
     lp_boot_log("entering render/input loop");
     SDL_Log("Startup stage: entering main loop");
     {
         Uint32 last_heartbeat = SDL_GetTicks();
         unsigned int frame_count = 0;
         unsigned int startup_frame = 0;
+        int anilist_refresh_started = 0;
         Uint32 last_clock_tick = SDL_GetTicks();
         Uint32 fps_window_start = last_clock_tick;
         unsigned int fps_window_frames = 0;
@@ -3447,6 +3447,14 @@ int main(int argc, char **argv) {
                     snprintf(checkpoint, sizeof(checkpoint),
                              "FRAME %u: present", startup_frame);
                     lp_boot_log(checkpoint);
+                }
+                /* Do not start background networking until a complete native
+                   frame has reached the PS4 window surface. This keeps the
+                   first render independent of worker scheduling and locks. */
+                if (!anilist_refresh_started) {
+                    anilist_refresh_started = 1;
+                    lp_boot_log("first frame presented; starting AniList worker");
+                    request_anilist_refresh();
                 }
                 last_ui_signature = current_ui_signature;
                 needs_redraw = 0;
