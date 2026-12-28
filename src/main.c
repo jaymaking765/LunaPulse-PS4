@@ -3471,8 +3471,9 @@ static void browse_cycle_year_filter(int step) {
         if (y > max_year) max_year = y;
     }
     if (min_year && max_year) {
-        if (browse_year_filter < 0) browse_year_filter = step > 0 ? max_year : min_year;
-        else {
+        if (browse_year_filter < 0) {
+            browse_year_filter = step > 0 ? max_year : min_year;
+        } else {
             int candidate = browse_year_filter + step, found = -1;
             while (candidate >= min_year && candidate <= max_year) {
                 for (size_t i = 0; i < total; ++i) {
@@ -3482,12 +3483,15 @@ static void browse_cycle_year_filter(int step) {
                 if (found >= 0) break;
                 candidate += step;
             }
-            browse_year_filter = found;
+            /* Cycle across the years that actually exist instead of falling
+               back to ALL at either end of the available year range. */
+            browse_year_filter = found >= 0 ? found : (step > 0 ? min_year : max_year);
         }
-    } else browse_year_filter = -1;
+    } else {
+        browse_year_filter = -1;
+    }
     SDL_UnlockMutex(anilist_mutex);
 }
-
 static const AnilistMedia *browse_media_at(int index) {
     size_t total = anilist_count + seasonal_count;
     if (index < 0 || (size_t)index >= total || (size_t)index >= ANILIST_BROWSE_CAP)
