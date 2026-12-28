@@ -662,7 +662,11 @@ static int content_item_count(void) {
             count = anilist_count;
             SDL_UnlockMutex(anilist_mutex);
         }
-        if (count > ANILIST_RESULT_CAP) count = ANILIST_RESULT_CAP;
+        if (SDL_LockMutex(anilist_mutex) == 0) {
+            count += seasonal_count;
+            SDL_UnlockMutex(anilist_mutex);
+        }
+        if (count > ANILIST_RESULT_CAP * 2) count = ANILIST_RESULT_CAP * 2;
         return count > 0 ? (int)count : ANILIST_RESULT_CAP;
     }
     switch (selected_nav) {
@@ -691,6 +695,16 @@ static const char *selected_item_title(void) {
         if (selected_nav == 0 && selected_item >= 6 &&
             (size_t)(selected_item - 6) < seasonal_count) {
             const AnilistMedia *media = &seasonal_items[selected_item - 6];
+            const char *live = media->english[0] ? media->english : media->romaji;
+            snprintf(title, sizeof(title), "%.127s", live);
+            SDL_UnlockMutex(anilist_mutex);
+            return title;
+        }
+        if (selected_nav == 1 && selected_item >= 0 &&
+            (size_t)selected_item >= anilist_count &&
+            (size_t)selected_item - anilist_count < seasonal_count) {
+            const AnilistMedia *media =
+                &seasonal_items[(size_t)selected_item - anilist_count];
             const char *live = media->english[0] ? media->english : media->romaji;
             snprintf(title, sizeof(title), "%.127s", live);
             SDL_UnlockMutex(anilist_mutex);
@@ -1176,7 +1190,7 @@ static void request_anilist_refresh(void) {
 
 static void move_content_grid(int dx, int dy) {
     int count = content_item_count();
-    int columns = selected_nav == 0 ? 6 : (selected_nav == 1 ? 5 : 1);
+    int columns = selected_nav == 0 || selected_nav == 1 ? 6 : 1;
     int rows = (count + columns - 1) / columns;
     int column, row, next_column, next_row, next_item;
 
@@ -1347,10 +1361,15 @@ static int copy_selected_media(AnilistMedia *out, size_t *cover_slot)
         *out = airing_items[selected_item].media;
         if (cover_slot) *cover_slot = cover_slot_for_media(out->id);
         found = 1;
-    } else if (selected_nav == 0 && home_focus_zone == 4 &&
-               selected_item >= 0 && (size_t)selected_item < seasonal_count) {
-        *out = seasonal_items[selected_item];
-        if (cover_slot) *cover_slot = ANILIST_RESULT_CAP + (size_t)selected_item;
+    } else if ((selected_nav == 0 && home_focus_zone == 4 &&
+                selected_item >= 0 && (size_t)selected_item < seasonal_count) ||
+               (selected_nav == 1 && selected_item >= 0 &&
+                (size_t)selected_item >= anilist_count &&
+                (size_t)selected_item - anilist_count < seasonal_count)) {
+        size_t seasonal_index = selected_nav == 1
+            ? (size_t)selected_item - anilist_count : (size_t)selected_item;
+        *out = seasonal_items[seasonal_index];
+        if (cover_slot) *cover_slot = ANILIST_RESULT_CAP + seasonal_index;
         found = 1;
     } else if (selected_item >= 0 &&
                (size_t)selected_item < anilist_count) {
@@ -2151,10 +2170,13 @@ static void draw_ui(SDL_Renderer *renderer) {
         if (!anilist_mutex) {
             draw_text_px(renderer, 64, search_open ? 426 : 366, "Catalog is unavailable", 18, 205, 174, 174);
         } else {
+            size_t browse_trending_count = 0, browse_seasonal_count = 0;
             size_t browse_count = 0;
             int browse_loading = 0;
             SDL_LockMutex(anilist_mutex);
-            browse_count = anilist_count;
+            browse_trending_count = anilist_count;
+            browse_seasonal_count = seasonal_count;
+            browse_count = browse_trending_count + browse_seasonal_count;
             browse_loading = anilist_loading;
             SDL_UnlockMutex(anilist_mutex);
             if (browse_count == 0) {
@@ -2164,22 +2186,33 @@ static void draw_ui(SDL_Renderer *renderer) {
                              18, 174, 185, 199);
             } else {
                 int visible_index = 0;
-                for (size_t i = 0; i < browse_count && i < ANILIST_RESULT_CAP; ++i) {
+                for (size_t i = 0; i < browse_count && i < ANILIST_RESULT_CAP * 2; ++i) {
                     char title[ANILIST_TITLE_CAP];
                     int x, y;
+                    size_t cover_slot;
+                    int watchlist_index = (int)(i % WATCHLIST_ITEMS_PER_SECTION);
                     if (anilist_mutex) SDL_LockMutex(anilist_mutex);
-                    snprintf(title, sizeof(title), "%.127s",
-                             anilist_items[i].english[0] ? anilist_items[i].english :
-                             anilist_items[i].romaji);
+                    if (i < browse_trending_count) {
+                        const AnilistMedia *media = &anilist_items[i];
+                        snprintf(title, sizeof(title), "%.127s",
+                                 media->english[0] ? media->english : media->romaji);
+                        cover_slot = i;
+                    } else {
+                        size_t seasonal_index = i - browse_trending_count;
+                        const AnilistMedia *media = &seasonal_items[seasonal_index];
+                        snprintf(title, sizeof(title), "%.127s",
+                                 media->english[0] ? media->english : media->romaji);
+                        cover_slot = ANILIST_RESULT_CAP + seasonal_index;
+                    }
                     if (anilist_mutex) SDL_UnlockMutex(anilist_mutex);
                     if (!lp_contains_case(title, search_query)) continue;
                     x = 64 + (visible_index % 6) * 300;
                     y = (search_open ? 390 : 330) +
                         (visible_index / 6) * 338 - browse_scroll_y;
                     if (y >= 300 && y + 300 <= 1038)
-                        poster_card(renderer, x, y, 190, 275, (int)i, i,
-                                    content_focus && selected_item == visible_index,
-                                    title);
+                        poster_card(renderer, x, y, 190, 275, watchlist_index,
+                                    cover_slot,
+                                    content_focus && selected_item == i, title);
                     ++visible_index;
                 }
             }
