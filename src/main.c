@@ -3317,7 +3317,10 @@ static void activate_main_selection(void) {
         int action = header_action_focus; header_action_focus = -1;
         if (action == 0) open_search();
         else if (action == 1) notifications_open = 1;
-        else { selected_nav = 4; content_focus = 0; }
+        else { selected_nav = 4;
+                profile_library_focus = 0;
+                profile_watchlist_offset = 0;
+                selected_item = 0; content_focus = 0; }
         return;
     }
     if (detail_open) {
@@ -3593,6 +3596,9 @@ static void handle_dualshock4(void) {
                 save_config();
                 scene = LP_SCENE_MAIN;
                 selected_nav = 4;
+                profile_library_focus = 0;
+                profile_watchlist_offset = 0;
+                selected_item = 0;
                 content_focus = 0;
             }
             if (pressed & ORBIS_PAD_BUTTON_CIRCLE) close_current_view();
@@ -3887,6 +3893,9 @@ static void handle_events(void) {
                     save_config();
                     scene = LP_SCENE_MAIN;
                     selected_nav = 4;
+                profile_library_focus = 0;
+                profile_watchlist_offset = 0;
+                selected_item = 0;
                     content_focus = 0;
                 } else if (event.key.keysym.sym == SDLK_ESCAPE ||
                            event.key.keysym.sym == SDLK_BACKSPACE) {
@@ -4037,6 +4046,9 @@ static void handle_events(void) {
                         if (header_action_focus == 0) open_search();
                         else if (header_action_focus == 1) notifications_open = 1;
                         else selected_nav = 4;
+                profile_library_focus = 0;
+                profile_watchlist_offset = 0;
+                selected_item = 0;
                     } else if (selected_nav == 0)
                         home_vertical_focus(event.key.keysym.sym == SDLK_UP ? -1 : 1);
                     else if (content_focus)
