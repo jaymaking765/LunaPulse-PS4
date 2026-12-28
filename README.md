@@ -48,24 +48,23 @@ Do not assume a generated PKG is safe merely because CI passed. An earlier build
 - `sce_sys/`: PS4 package artwork
 - `Makefile`: OpenOrbis build and packaging rules
 
-The legacy `web/` frontend has been removed from the repository. It was never intended to be part of the PS4 runtime. The local watchlist stores up to twelve entries in each of the Home, Browse, and Schedule sections; version 1 saves are migrated to the expanded version 2 format.
+The legacy `web/` frontend has been removed from the repository. It was never intended to be part of the PS4 runtime. The local watchlist persists up to 256 unique AniList media IDs, so saved titles remain associated with the correct anime when catalog ordering changes. Older watchlist save formats are migrated when loaded.
 
 ## Native image decoding
 
 The native AniList client downloads JPEG/PNG covers only from the AniList CDN.
-Each compressed image is limited to 2 MiB. The twelve trending covers, twelve
-seasonal covers, and one hero image are therefore bounded to 50 MiB of compressed
-artwork. Images are held temporarily in RAM,
-decoded on the SDL render thread, and displayed as SDL textures. The decoder
-rejects images above 2048 pixels per side or 3 megapixels. No cover image is
-written to the PS4 filesystem. Texture and image-codec cleanup runs before
-renderer and SDL shutdown. The network worker is owned and joined rather than
-detached.
+Each compressed image is limited to 2 MiB, and the aggregate temporary artwork
+handoff buffers are capped at 16 MiB across all cover slots. Images stay in RAM,
+are decoded on the SDL render thread, and are displayed as SDL textures. The
+decoder rejects images above 2048 pixels per side or 3 megapixels. No cover
+image is written to the PS4 filesystem. The decoded texture cache is capped at
+24 entries, with least-recently-used eviction performed on the render thread.
+Temporary image bytes are released after texture creation or when cache entries
+are cleared. The network workers are owned and joined rather than detached.
 
 The image pipeline feeds the Home poster rows, hero banner, quick-access cards,
-and Browse grid from live AniList results. Up to twenty-four poster images plus
-one hero image are fetched, each limited to 2 MiB compressed. Poster textures
-are limited to 512x512 and the hero texture to 1920x512 to reduce GPU memory use.
-A successful CI build proves compilation and package structure, not that live
-CDN requests have been tested on a physical PS4.
+and Browse grid from live AniList results. Poster textures are limited to
+512x512 and the hero texture to 1920x512 to reduce GPU memory use. A successful
+CI build proves compilation and package structure, not that live CDN requests
+have been tested on a physical PS4.
 
