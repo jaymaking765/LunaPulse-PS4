@@ -3946,6 +3946,32 @@ static void handle_dualshock4(void) {
         direction_repeat(0);
     }
 }
+/* Keep Browse focus on a visible result whenever the live search text changes. */
+static void reset_browse_search_selection(void) {
+    if (selected_nav != 1) return;
+    selected_item = 0;
+    browse_scroll_y = 0;
+    if (!search_query[0] || !anilist_mutex) return;
+    if (SDL_LockMutex(anilist_mutex) != 0) return;
+    {
+        size_t total = anilist_count + seasonal_count;
+        if (total > ANILIST_BROWSE_CAP)
+            total = ANILIST_BROWSE_CAP;
+        for (size_t i = 0; i < total; ++i) {
+            const AnilistMedia *media = i < anilist_count
+                ? &anilist_items[i]
+                : &seasonal_items[i - anilist_count];
+            const char *name = media->english[0]
+                ? media->english : media->romaji;
+            if (lp_contains_case(name, search_query)) {
+                selected_item = (int)i;
+                break;
+            }
+        }
+    }
+    SDL_UnlockMutex(anilist_mutex);
+}
+
 static void handle_events(void) {
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
@@ -3959,6 +3985,7 @@ static void handle_events(void) {
             size_t incoming = strlen(event.text.text);
             if (incoming < sizeof(search_query) - used) {
                 memcpy(search_query + used, event.text.text, incoming + 1);
+                reset_browse_search_selection();
             }
         }
         if (event.type == SDL_TEXTINPUT && manifest_editing) {
@@ -4096,6 +4123,7 @@ static void handle_events(void) {
                                (((unsigned char)search_query[start] & 0xC0u) == 0x80u))
                             --start;
                         search_query[start] = '\0';
+                        reset_browse_search_selection();
                     }
                 } else if (event.key.keysym.sym == SDLK_RETURN) close_search();
                 continue;
