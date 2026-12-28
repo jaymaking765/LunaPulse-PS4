@@ -4197,6 +4197,12 @@ static void handle_dualshock4(void) {
         detail_open = 0;
         content_focus = 0;
         selected_nav = 0;
+        header_action_focus = -1;
+        profile_library_focus = 0;
+        profile_watchlist_offset = 0;
+        home_focus_zone = 0;
+        home_scroll_y = 0;
+        browse_scroll_y = 0;
         selected_item = 0;
         direction_repeat(0);
     }
