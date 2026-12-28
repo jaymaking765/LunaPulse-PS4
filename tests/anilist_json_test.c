@@ -51,8 +51,8 @@ static void test_embedded_nul_text(void)
 {
     const char *json =
         "{\"data\":{\"Page\":{\"media\":["
-        "{\"id\":77,\"title\":{\"romaji\":\"One\\\\u0000Piece\"},"
-        "\"description\":\"A\\\\u0000title\"}]}}}";
+        "{\"id\":77,\"title\":{\"romaji\":\"One\\u0000Piece\"},"
+        "\"description\":\"A\\u0000title\"}]}}}";
     AnilistMedia out[1];
     size_t count = 0;
 
