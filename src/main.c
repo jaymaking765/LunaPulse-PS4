@@ -657,17 +657,16 @@ static void draw_brand_mark(SDL_Renderer *renderer, int x, int y) {
 
 static int content_item_count(void) {
     size_t count = 0;
-    if (selected_nav == 1 && anilist_mutex) {
-        if (SDL_LockMutex(anilist_mutex) == 0) {
-            count = anilist_count;
-            SDL_UnlockMutex(anilist_mutex);
-        }
-        if (SDL_LockMutex(anilist_mutex) == 0) {
-            count += seasonal_count;
-            SDL_UnlockMutex(anilist_mutex);
-        }
-        if (count > ANILIST_RESULT_CAP * 2) count = ANILIST_RESULT_CAP * 2;
-        return count > 0 ? (int)count : ANILIST_RESULT_CAP;
+    if (selected_nav == 1) {
+        /* Browse contains the published trending and seasonal entries only.
+           Do not invent selectable cards while the catalog is still empty. */
+        if (!anilist_mutex || SDL_LockMutex(anilist_mutex) != 0)
+            return 0;
+        count = anilist_count + seasonal_count;
+        SDL_UnlockMutex(anilist_mutex);
+        if (count > ANILIST_RESULT_CAP * 2)
+            count = ANILIST_RESULT_CAP * 2;
+        return (int)count;
     }
     switch (selected_nav) {
         case 0: return 12;
