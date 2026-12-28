@@ -1812,8 +1812,11 @@ static void toggle_setting(int index, int direction) {
             manifest_key_index = 46; manifest_validation_error = 0;
             manifest_editing = 1; SDL_StartTextInput(); break;
         case 8:
-            if (anilist_mutex) { SDL_LockMutex(anilist_mutex); clear_cover_cache(); SDL_UnlockMutex(anilist_mutex); }
-            clear_panel_cache(); request_anilist_refresh(); break;
+            /* request_anilist_refresh joins artwork workers before clearing
+               their RAM handoff slots; clearing here would race a reload. */
+            clear_panel_cache();
+            request_anilist_refresh();
+            break;
         case 9: show_fps_counter = !show_fps_counter; break;
         case 10: autoplay_threshold += step; if (autoplay_threshold < 85) autoplay_threshold = 85; if (autoplay_threshold > 99) autoplay_threshold = 99; break;
         case 11: layout_mode = (layout_mode + step + 3) % 3; break;
