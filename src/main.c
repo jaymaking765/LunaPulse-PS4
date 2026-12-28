@@ -2437,6 +2437,32 @@ static void draw_poster_fallback(SDL_Renderer *r, int x, int y, int w, int h,
 }
 
 
+/* Return a byte prefix that never ends inside a UTF-8 continuation
+   sequence. The font renderer can replace unsupported code points, but it
+   should never receive a title that was truncated halfway through a codepoint. */
+static size_t utf8_safe_prefix_bytes(const char *value, size_t limit) {
+    size_t length;
+    if (!value) return 0;
+    length = strlen(value);
+    if (limit > length) limit = length;
+    while (limit > 0 &&
+           ((unsigned char)value[limit] & 0xC0u) == 0x80u)
+        --limit;
+    return limit;
+}
+
+static void copy_utf8_prefix(char *destination, size_t capacity,
+                             const char *source, size_t max_bytes) {
+    size_t length;
+    if (!destination || capacity == 0) return;
+    destination[0] = '\0';
+    if (!source) return;
+    length = utf8_safe_prefix_bytes(source, max_bytes);
+    if (length >= capacity) length = utf8_safe_prefix_bytes(source, capacity - 1);
+    memcpy(destination, source, length);
+    destination[length] = '\0';
+}
+
 static void poster_card(SDL_Renderer *r, int x, int y, int w, int h,
                         int index, size_t cover_index, int selected,
                         const char *title) {
@@ -2454,7 +2480,7 @@ static void poster_card(SDL_Renderer *r, int x, int y, int w, int h,
             cover_index < anilist_count) {
             const AnilistMedia *media = &anilist_items[cover_index];
             const char *source = media->english[0] ? media->english : media->romaji;
-            snprintf(live_title, sizeof(live_title), "%.30s", source);
+            copy_utf8_prefix(live_title, sizeof(live_title), source, 30);
             display_title = live_title;
             score = media->average_score;
             media_id = media->id;
@@ -2482,11 +2508,16 @@ static void poster_card(SDL_Renderer *r, int x, int y, int w, int h,
         size_t max_chars = (size_t)(w > 0 ? w / 10 : 12);
         if (max_chars > sizeof(clipped_title) - 1) max_chars = sizeof(clipped_title) - 1;
         if (title_len > max_chars) {
-            size_t keep = max_chars > 3 ? max_chars - 3 : max_chars;
+            size_t keep = max_chars > 3 ?
+                          utf8_safe_prefix_bytes(display_title, max_chars - 3) :
+                          utf8_safe_prefix_bytes(display_title, max_chars);
             memcpy(clipped_title, display_title, keep);
             if (max_chars > 3) memcpy(clipped_title + keep, "...", 4);
             else clipped_title[keep] = '\0';
-        } else snprintf(clipped_title, sizeof(clipped_title), "%s", display_title);
+        } else {
+            copy_utf8_prefix(clipped_title, sizeof(clipped_title),
+                             display_title, max_chars);
+        }
         draw_text_px(r, x, y + h + 10, clipped_title, 17, 226, 231, 240);
     }
     if (score > 0) {
