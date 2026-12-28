@@ -2854,12 +2854,12 @@ static void draw_ui(SDL_Renderer *renderer) {
                     if (y >= 300 && y + 300 <= 1038)
                         poster_card(renderer, x, y, 190, 275, watchlist_index,
                                     cover_slot,
-                                    content_focus && selected_item == i, title);
+                                    content_focus && selected_item == catalog_index, title);
                     ++visible_index;
                 }
                 if (visible_index == 0) {
                     draw_text_px(renderer, 64, search_open ? 426 : 366,
-                                 (!browse_search_query_is_empty(search_query) || browse_media_type_filter != 0)
+                                 (!browse_search_query_is_empty(search_query) || browse_media_type_filter != 0 || browse_genre_filter >= 0 || browse_year_filter >= 0)
                                      ? "No anime match the current filters. Try another filter or title."
                                      : "No anime titles are available yet.",
                                  18, 174, 185, 199);
