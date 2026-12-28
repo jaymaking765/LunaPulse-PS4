@@ -161,6 +161,8 @@ static int repeated_direction = 0;
 static Uint32 direction_repeat_at = 0;
 static int previous_l2_pressed = 0;
 static int previous_r2_pressed = 0;
+static int browse_trigger_pending = 0; /* -1=L2, +1=R2 */
+static Uint32 browse_trigger_pending_at = 0;
 static int pad_state_initialized = 0;
 
 static FILE *lp_log_file = NULL;
@@ -3807,39 +3809,57 @@ static void handle_dualshock4(void) {
                  (state.buttons & ORBIS_PAD_BUTTON_L2) != 0;
     r2_pressed = state.analogButtons.r2 >= 150 ||
                  (state.buttons & ORBIS_PAD_BUTTON_R2) != 0;
-    if (scene == LP_SCENE_MAIN && !settings_open && !notifications_open && !detail_open && selected_nav == 1 && content_focus && l2_pressed && r2_pressed && (!previous_l2_pressed || !previous_r2_pressed)) {
-        browse_year_mode = !browse_year_mode;
-        repeated_direction = 0;
-    } else if (scene == LP_SCENE_MAIN && !settings_open && !notifications_open && !detail_open && selected_nav == 1 && content_focus && browse_year_mode && l2_pressed && !previous_l2_pressed) {
-        browse_cycle_year_filter(-1);
-        reset_browse_search_selection();
-        repeated_direction = 0;
-    } else if (scene == LP_SCENE_MAIN && !settings_open && !notifications_open && !detail_open && selected_nav == 1 && content_focus && browse_year_mode && r2_pressed && !previous_r2_pressed) {
-        browse_cycle_year_filter(1);
-        reset_browse_search_selection();
-        repeated_direction = 0;
-    } else if (scene == LP_SCENE_MAIN && !settings_open && !notifications_open && !detail_open && selected_nav == 1 && content_focus && !browse_year_mode && l2_pressed && !previous_l2_pressed) {
-        browse_genre_filter = browse_genre_filter < 0
-            ? BROWSE_GENRE_COUNT - 1
-            : (browse_genre_filter + BROWSE_GENRE_COUNT - 1) % BROWSE_GENRE_COUNT;
-        reset_browse_search_selection();
-        repeated_direction = 0;
-    } else if (scene == LP_SCENE_MAIN && !settings_open && !notifications_open &&
-               !detail_open && selected_nav == 1 && content_focus && !browse_year_mode &&
-               (r2_pressed && !previous_r2_pressed)) {
-        browse_genre_filter = browse_genre_filter < 0
-            ? 0 : (browse_genre_filter + 1) % BROWSE_GENRE_COUNT;
-        reset_browse_search_selection();
-        repeated_direction = 0;
-    } else if (scene == LP_SCENE_MAIN && !settings_open && !notifications_open &&
-               !detail_open && l2_pressed && !previous_l2_pressed) {
-        move_nav(-1);
-        repeated_direction = 0;
-    } else if (scene == LP_SCENE_MAIN && !settings_open &&
-               !notifications_open && !detail_open &&
-               r2_pressed && !previous_r2_pressed) {
-        move_nav(1);
-        repeated_direction = 0;
+    if (scene == LP_SCENE_MAIN && !settings_open && !notifications_open &&
+        !detail_open && selected_nav == 1 && content_focus) {
+        Uint32 trigger_now = SDL_GetTicks();
+        int l2_edge = l2_pressed && !previous_l2_pressed;
+        int r2_edge = r2_pressed && !previous_r2_pressed;
+        int both_pressed = l2_pressed && r2_pressed;
+        int pending_valid = browse_trigger_pending != 0 &&
+            (Uint32)(trigger_now - browse_trigger_pending_at) <= 250u;
+
+        /* Briefly defer a lone trigger so an L2+R2 chord can be recognized
+           without accidentally stepping the genre/year filter first. */
+        if (both_pressed && ((l2_edge && r2_edge) || pending_valid)) {
+            browse_year_mode = !browse_year_mode;
+            browse_trigger_pending = 0;
+            browse_trigger_pending_at = 0;
+            repeated_direction = 0;
+        } else if (browse_trigger_pending &&
+                   (Uint32)(trigger_now - browse_trigger_pending_at) > 250u) {
+            int step = browse_trigger_pending;
+            browse_trigger_pending = 0;
+            browse_trigger_pending_at = 0;
+            if (browse_year_mode) {
+                browse_cycle_year_filter(step);
+            } else if (step < 0) {
+                browse_genre_filter = browse_genre_filter < 0
+                    ? BROWSE_GENRE_COUNT - 1
+                    : (browse_genre_filter + BROWSE_GENRE_COUNT - 1) %
+                      BROWSE_GENRE_COUNT;
+            } else {
+                browse_genre_filter = browse_genre_filter < 0
+                    ? 0 : (browse_genre_filter + 1) % BROWSE_GENRE_COUNT;
+            }
+            reset_browse_search_selection();
+            repeated_direction = 0;
+        } else if (!browse_trigger_pending && (l2_edge || r2_edge)) {
+            browse_trigger_pending = l2_edge ? -1 : 1;
+            browse_trigger_pending_at = trigger_now;
+        }
+    } else {
+        browse_trigger_pending = 0;
+        browse_trigger_pending_at = 0;
+        if (scene == LP_SCENE_MAIN && !settings_open && !notifications_open &&
+            !detail_open && l2_pressed && !previous_l2_pressed) {
+            move_nav(-1);
+            repeated_direction = 0;
+        } else if (scene == LP_SCENE_MAIN && !settings_open &&
+                   !notifications_open && !detail_open &&
+                   r2_pressed && !previous_r2_pressed) {
+            move_nav(1);
+            repeated_direction = 0;
+        }
     }
     previous_l2_pressed = l2_pressed;
     previous_r2_pressed = r2_pressed;
