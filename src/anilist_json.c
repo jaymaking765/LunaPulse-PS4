@@ -143,7 +143,7 @@ static int copy_string(const char *s, const JToken *t, size_t idx, char *dst, si
                     value=(value<<4)+(h>='0'&&h<='9'?h-'0':
                         h>='a'&&h<='f'?h-'a'+10:h-'A'+10);
                 }
-                c=value<=0x7f?(unsigned char)value:'?';
+                c=value==0?' ':(value<=0x7f?(unsigned char)value:'?');
             }
             else if(c=='n') c='\n'; else if(c=='r') c='\r'; else if(c=='t') c='\t';
             else if(c=='b') c=' '; else if(c=='f') c=' ';
@@ -236,7 +236,7 @@ static void copy_plain_description(const char *json, const JToken *tokens,
                     value = (value << 4) + (h >= '0' && h <= '9' ? h - '0' :
                         h >= 'a' && h <= 'f' ? h - 'a' + 10 : h - 'A' + 10);
                 }
-                ch = value < 128 ? (unsigned char)value : ' ';
+                ch = value == 0 ? ' ' : (value < 128 ? (unsigned char)value : ' ');
             }
         }
 
