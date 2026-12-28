@@ -2502,16 +2502,17 @@ static void close_search(void) {
 }
 
 static void home_vertical_focus(int direction) {
+    int previous_zone = home_focus_zone;
     if (direction > 0) {
         if (home_focus_zone < 4) ++home_focus_zone;
     } else if (home_focus_zone > 0) {
         --home_focus_zone;
     }
     content_focus = home_focus_zone != 0;
-    selected_item = 0;
-    /* Keep the controller repeat gate intact while a direction is held.
-       Resetting it here made every held frame look like a fresh press and
-       caused Home focus to jump through zones instead of moving smoothly. */
+    if (home_focus_zone != previous_zone)
+        selected_item = 0;
+    /* Do not reset the shared repeat gate here. A held direction must obey
+       the normal initial delay and repeat interval, even at a focus boundary. */
 }
 
 static void home_horizontal_focus(int direction) {
