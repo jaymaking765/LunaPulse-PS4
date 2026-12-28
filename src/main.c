@@ -3661,8 +3661,10 @@ static void handle_dualshock4(void) {
             if (pressed & ORBIS_PAD_BUTTON_OPTIONS) close_settings();
         } else if (notifications_open) {
             if (pressed & (ORBIS_PAD_BUTTON_CROSS | ORBIS_PAD_BUTTON_CIRCLE |
-                           ORBIS_PAD_BUTTON_OPTIONS))
+                           ORBIS_PAD_BUTTON_OPTIONS)) {
                 notifications_open = 0;
+                direction_repeat(0);
+            }
         }
         return;
     }
