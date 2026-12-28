@@ -3987,9 +3987,19 @@ static void handle_events(void) {
         if (event.type == SDL_TEXTINPUT && search_open) {
             size_t used = strlen(search_query);
             size_t incoming = strlen(event.text.text);
-            if (incoming < sizeof(search_query) - used) {
-                memcpy(search_query + used, event.text.text, incoming + 1);
-                reset_browse_search_selection();
+            if (used < sizeof(search_query) - 1 && incoming > 0) {
+                size_t available = sizeof(search_query) - used - 1;
+                size_t append = incoming < available ? incoming : available;
+                /* SDL text input is UTF-8. If the buffer fills mid-character,
+                   back up to the previous complete codepoint before copying. */
+                while (append < incoming && append > 0 &&
+                       (((unsigned char)event.text.text[append] & 0xC0u) == 0x80u))
+                    --append;
+                if (append > 0) {
+                    memcpy(search_query + used, event.text.text, append);
+                    search_query[used + append] = '\0';
+                    reset_browse_search_selection();
+                }
             }
         }
         if (event.type == SDL_TEXTINPUT && manifest_editing) {
