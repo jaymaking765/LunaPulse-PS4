@@ -294,13 +294,20 @@ static void parse_media(const char *json, const JToken *tokens, size_t token,
     get_text(json, tokens, title, "english", item->english, sizeof(item->english));
 
     cover = object_get(json, tokens, token, "coverImage");
-    get_text(json, tokens, cover, "large", item->cover_url,
-             sizeof(item->cover_url));
+    /* Prefer AniList's highest-resolution poster. Keep "large" as the
+       fallback for older entries or failed extraLarge requests. */
     get_text(json, tokens, cover, "extraLarge", item->extra_large_cover_url,
              sizeof(item->extra_large_cover_url));
-    if (!item->cover_url[0] && item->extra_large_cover_url[0])
+    get_text(json, tokens, cover, "large", item->cover_url,
+             sizeof(item->cover_url));
+    if (item->extra_large_cover_url[0]) {
+        char fallback[ANILIST_COVER_CAP];
+        (void)snprintf(fallback, sizeof(fallback), "%s", item->cover_url);
         (void)snprintf(item->cover_url, sizeof(item->cover_url), "%s",
                        item->extra_large_cover_url);
+        (void)snprintf(item->extra_large_cover_url,
+                       sizeof(item->extra_large_cover_url), "%s", fallback);
+    }
 
     cover = object_get(json, tokens, token, "bannerImage");
     if (cover != (size_t)-1 && tokens[cover].type == J_STRING)

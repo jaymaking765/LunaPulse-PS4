@@ -20,8 +20,7 @@ typedef struct {
     char romaji[ANILIST_TITLE_CAP];
     char english[ANILIST_TITLE_CAP];
 
-    /* AniList's large image is preferred for poster cards. The extraLarge
-       URL is retained as a fallback if large is absent. */
+    /* Highest-resolution AniList poster first; large remains the fallback. */
     char cover_url[ANILIST_COVER_CAP];
     char extra_large_cover_url[ANILIST_COVER_CAP];
     char banner_url[ANILIST_BANNER_CAP];

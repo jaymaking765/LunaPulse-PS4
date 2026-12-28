@@ -1008,7 +1008,7 @@ static int publish_media_cover(const AnilistMedia *media, size_t slot,
                                       item_index, media->id, max_bytes);
     if (result != 0 && media->extra_large_cover_url[0] &&
         strcmp(media->cover_url, media->extra_large_cover_url) != 0) {
-        lp_boot_log("ARTWORK: preferred cover failed; trying extraLarge fallback");
+        lp_boot_log("ARTWORK: extraLarge cover failed; trying large fallback");
         result = publish_downloaded_cover(media->extra_large_cover_url, slot,
                                           kind, item_index, media->id,
                                           max_bytes);
@@ -1361,7 +1361,7 @@ static void draw_cached_cover(SDL_Renderer *renderer, size_t index,
         --cover_decode_budget;
         created = lp_image_texture_from_memory(
             renderer, cover_slots[index].bytes, cover_slots[index].length,
-            index == ANILIST_HERO_SLOT ? 1920 : 512, 512);
+            index == ANILIST_HERO_SLOT ? 1920 : 1024, 1536);
         cover_slots[index].texture = created;
         free(cover_slots[index].bytes);
         cover_slots[index].bytes = NULL;
@@ -2228,11 +2228,11 @@ static void draw_settings(SDL_Renderer *renderer) {
     while (count < 4 && items[count] >= 0) ++count;
 
     fill(renderer, 0, 0, SCREEN_W, SCREEN_H, background_r, background_g, background_b);
-    draw_text_px(renderer, 64, 58, "Settings", 38, 242, 246, 252);
-    draw_text_px(renderer, 64, 112, "Make LunaPulse feel like yours.", 18, 150, 163, 180);
+    draw_text_px(renderer, 64, 54, "Settings", 44, 242, 246, 252);
+    draw_text_px(renderer, 64, 112, "Make LunaPulse feel like yours.", 22, 150, 163, 180);
 
     draw_rounded_rect(renderer, 64, 174, 520, 744, 18, 20, 27, 255);
-    draw_text_px(renderer, 100, 210, "PREFERENCES  |  L1 / R1 TO SWITCH", 15, accent_r, accent_g, accent_b);
+    draw_text_px(renderer, 100, 210, "PREFERENCES  |  L1 / R1 TO SWITCH", 18, accent_r, accent_g, accent_b);
     for (int i = 0; i < 6; ++i) {
         int y = 264 + i * 94;
         int selected = i == settings_category;
@@ -2241,22 +2241,22 @@ static void draw_settings(SDL_Renderer *renderer) {
             draw_rounded_outline(renderer, 88, y - 14, 472, 76,
                                  accent_r, accent_g, accent_b, 220, 2);
         }
-        draw_text_px(renderer, 116, y, categories[i], 15,
+        draw_text_px(renderer, 116, y, categories[i], 18,
                      selected ? 245 : 174, selected ? 248 : 185,
                      selected ? 255 : 199);
-        draw_text_px(renderer, 116, y + 27, descriptions[i], 13, 132, 148, 166);
+        draw_text_px(renderer, 116, y + 30, descriptions[i], 15, 132, 148, 166);
     }
 
     draw_rounded_rect(renderer, 610, 174, 1246, 744, 18, 20, 27, 255);
-    draw_text_px(renderer, 654, 210, categories[settings_category], 16,
+    draw_text_px(renderer, 654, 206, categories[settings_category], 20,
                  accent_r, accent_g, accent_b);
     draw_text_px(renderer, 654, 246,
                  "UP / DOWN selects   LEFT / RIGHT changes   X confirms",
-                 14, 145, 158, 178);
+                 17, 145, 158, 178);
 
     for (int row = 0; row < count; ++row) {
         int id = items[row];
-        int y = 330 + row * 112;
+        int y = 328 + row * 116;
         char value[128] = "";
         int is_toggle = 0, enabled = 0;
         switch (id) {
@@ -2286,16 +2286,16 @@ static void draw_settings(SDL_Renderer *renderer) {
             draw_rounded_outline(renderer, 638, y - 12, 1188, 76,
                                  accent_r, accent_g, accent_b, 210, 2);
         }
-        draw_text_px(renderer, 670, y, setting_labels[id], 18, 230, 235, 243);
+        draw_text_px(renderer, 670, y, setting_labels[id], 21, 230, 235, 243);
         if (is_toggle) {
             draw_pill(renderer, 1640, y - 5, 92, 30,
                       enabled ? 0 : 40, enabled ? 91 : 48,
                       enabled ? 128 : 60);
-            draw_text_px(renderer, 1663, y + 3, enabled ? "ON" : "OFF", 13,
+            draw_text_px(renderer, 1660, y + 2, enabled ? "ON" : "OFF", 16,
                          enabled ? 242 : 174, enabled ? 249 : 185,
                          enabled ? 255 : 199);
         } else {
-            draw_text_px(renderer, 1260, y, value, 16,
+            draw_text_px(renderer, 1260, y, value, 19,
                          id == 5 ? accent_r : 220,
                          id == 5 ? accent_g : 228,
                          id == 5 ? accent_b : 239);
@@ -2311,14 +2311,14 @@ static void draw_settings(SDL_Renderer *renderer) {
     draw_text_px(renderer, 100, 874, "Saved on this PS4", 14, 132, 148, 166);
     draw_text_px(renderer, 654, 874,
                  "L1 / R1 CATEGORY     O BACK     Preferences saved automatically",
-                 14, 132, 148, 166);
+                 16, 132, 148, 166);
 
     /* Appearance preview reflects theme and accent changes immediately. */
     if (settings_category == 1) {
         draw_rounded_rect(renderer, 654, 770, 1150, 64,
                           background_r, background_g, background_b, 12);
         draw_pill(renderer, 680, 786, 36, 30, accent_r, accent_g, accent_b);
-        draw_text_px(renderer, 734, 790, "LIVE PREVIEW  LunaPulse", 16,
+        draw_text_px(renderer, 734, 788, "LIVE PREVIEW  LunaPulse", 19,
                      242, 246, 252);
     }
     if (manifest_editing) {
