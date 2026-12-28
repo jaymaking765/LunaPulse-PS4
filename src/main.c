@@ -74,8 +74,9 @@ static const char *profile_names[] = {"Alex", "Guest", "New Profile"};
 static char local_videos[16][256];
 static size_t local_video_count = 0;
 static int selected_video = 0;
-#define WATCHLIST_ITEMS_PER_SECTION 12
-static int watchlist[3][WATCHLIST_ITEMS_PER_SECTION] = {{0}};
+#define WATCHLIST_ID_CAPACITY 256
+static int32_t watchlist_ids[WATCHLIST_ID_CAPACITY];
+static uint32_t watchlist_ids_count = 0;
 static int running = 1;
 static const char *accent_color_names[] = {"Electric Blue", "Neon Violet", "Emerald Green", "Crimson Red", "Amber Gold", "Cyber Pink"};
 static const Uint8 accent_palette[6][3] = {{0,168,255},{168,85,247},{16,185,129},{239,68,68},{245,158,11},{236,72,153}};
@@ -760,116 +761,120 @@ static const char *selected_item_title(void) {
     return "Select a live AniList title";
 }
 
+static int watchlist_has_id(int media_id) {
+    if (media_id <= 0) return 0;
+    for (uint32_t i = 0; i < watchlist_ids_count; ++i)
+        if (watchlist_ids[i] == media_id) return 1;
+    return 0;
+}
+
 static int watchlist_count(void) {
-    int count = 0;
-    for (int section = 0; section < 3; ++section)
-        for (int item = 0; item < WATCHLIST_ITEMS_PER_SECTION; ++item)
-            count += watchlist[section][item] != 0;
-    return count;
+    return (int)watchlist_ids_count;
 }
 
 static int selected_item_saved(void) {
-    return selected_nav < 3 && selected_item >= 0 &&
-           selected_item < WATCHLIST_ITEMS_PER_SECTION &&
-           watchlist[selected_nav][selected_item] != 0;
+    AnilistMedia media;
+    return copy_selected_media(&media, NULL) && watchlist_has_id(media.id);
 }
 
-/* Store only the small native watchlist in SDL's per-app preference folder.
-   SDL resolves the platform-specific writable location; no hard-coded PS4
-   mount path is assumed. The versioned header rejects stale/corrupt files. */
 typedef struct {
     char magic[8];
     uint32_t version;
-    uint8_t items[3][WATCHLIST_ITEMS_PER_SECTION];
-} WatchlistFile;
+    uint32_t count;
+    int32_t ids[WATCHLIST_ID_CAPACITY];
+} WatchlistIdsFile;
 
-typedef struct {
-    char magic[8];
-    uint32_t version;
-    uint8_t items[3][6];
-} WatchlistFileV1;
-
-static int watchlist_file_path(char *path, size_t capacity, int temporary) {
+static int watchlist_ids_file_path(char *path, size_t capacity, int temporary) {
     char *directory = SDL_GetPrefPath("LunaPulse", "LunaPulse");
     int written;
     if (!directory) {
-        SDL_Log("LunaPulse: save directory unavailable: %s", SDL_GetError());
+        SDL_Log("LunaPulse: ID watchlist directory unavailable: %s", SDL_GetError());
         return 0;
     }
     written = snprintf(path, capacity, "%s%s", directory,
-                       temporary ? "watchlist.tmp" : "watchlist.dat");
+                       temporary ? "watchlist_ids.tmp" : "watchlist_ids.dat");
     SDL_free(directory);
     return written > 0 && (size_t)written < capacity;
 }
 
-static void load_watchlist(void) {
+static void load_watchlist_ids(void) {
     char path[1024];
-    WatchlistFile file;
-    WatchlistFileV1 old_file;
-    char magic[8];
-    uint32_t version;
+    WatchlistIdsFile file;
     FILE *input;
-    if (!watchlist_file_path(path, sizeof(path), 0)) return;
+    if (!watchlist_ids_file_path(path, sizeof(path), 0)) return;
     input = fopen(path, "rb");
-    if (!input) return; /* First launch: an empty watchlist is expected. */
-    if (fread(magic, sizeof(magic), 1, input) != 1 ||
-        fread(&version, sizeof(version), 1, input) != 1 ||
-        memcmp(magic, "LUNAPLS1", 8) != 0) {
-        SDL_Log("LunaPulse: ignoring invalid watchlist header");
-    } else if (version == 1 &&
-               fread(old_file.items, sizeof(old_file.items), 1, input) == 1) {
-        /* Migrate the original six-item-per-section format without losing
-           existing saves. The additional six slots start empty. */
-        for (int section = 0; section < 3; ++section)
-            for (int item = 0; item < 6; ++item)
-                watchlist[section][item] = old_file.items[section][item] ? 1 : 0;
-        SDL_Log("LunaPulse: migrated legacy watchlist to 12 slots per section");
-    } else if (version == 2 &&
-               fread(file.items, sizeof(file.items), 1, input) == 1) {
-        for (int section = 0; section < 3; ++section)
-            for (int item = 0; item < WATCHLIST_ITEMS_PER_SECTION; ++item)
-                watchlist[section][item] = file.items[section][item] ? 1 : 0;
+    if (!input) return;
+    memset(&file, 0, sizeof(file));
+    if (fread(&file, sizeof(file), 1, input) == 1 &&
+        fgetc(input) == EOF &&
+        memcmp(file.magic, "LUNAWID1", 8) == 0 &&
+        file.version == 1 && file.count <= WATCHLIST_ID_CAPACITY) {
+        int valid = 1;
+        for (uint32_t i = 0; i < file.count && valid; ++i) {
+            if (file.ids[i] <= 0) { valid = 0; break; }
+            for (uint32_t j = 0; j < i; ++j)
+                if (file.ids[j] == file.ids[i]) { valid = 0; break; }
+        }
+        if (valid) {
+            memcpy(watchlist_ids, file.ids, file.count * sizeof(file.ids[0]));
+            watchlist_ids_count = file.count;
+        } else {
+            SDL_Log("LunaPulse: ignored invalid AniList ID watchlist entries");
+        }
     } else {
-        SDL_Log("LunaPulse: ignoring truncated or unsupported watchlist file");
+        SDL_Log("LunaPulse: ignored invalid or unsupported AniList ID watchlist file");
     }
     fclose(input);
 }
 
-static void save_watchlist(void) {
+static void save_watchlist_ids(void) {
     char path[1024], temporary[1024];
-    WatchlistFile file = {{0}, 2, {{0}}};
+    WatchlistIdsFile file;
     FILE *output;
-    if (!watchlist_file_path(path, sizeof(path), 0) ||
-        !watchlist_file_path(temporary, sizeof(temporary), 1)) return;
-    memcpy(file.magic, "LUNAPLS1", 8);
-    for (int section = 0; section < 3; ++section)
-        for (int item = 0; item < WATCHLIST_ITEMS_PER_SECTION; ++item)
-            file.items[section][item] = watchlist[section][item] ? 1 : 0;
+    memset(&file, 0, sizeof(file));
+    memcpy(file.magic, "LUNAWID1", 8);
+    file.version = 1;
+    file.count = watchlist_ids_count;
+    memcpy(file.ids, watchlist_ids, watchlist_ids_count * sizeof(file.ids[0]));
+    if (!watchlist_ids_file_path(path, sizeof(path), 0) ||
+        !watchlist_ids_file_path(temporary, sizeof(temporary), 1)) return;
     output = fopen(temporary, "wb");
     if (!output) {
-        SDL_Log("LunaPulse: cannot open watchlist save file");
+        SDL_Log("LunaPulse: cannot open AniList ID watchlist save file");
         return;
     }
-    if (fwrite(&file, sizeof(file), 1, output) != 1 ||
-        fflush(output) != 0) {
-        SDL_Log("LunaPulse: watchlist write failed");
+    if (fwrite(&file, sizeof(file), 1, output) != 1 || fflush(output) != 0) {
+        SDL_Log("LunaPulse: AniList ID watchlist write failed");
         fclose(output);
         remove(temporary);
         return;
     }
     if (fclose(output) != 0 || rename(temporary, path) != 0) {
-        SDL_Log("LunaPulse: watchlist save could not be finalized");
+        SDL_Log("LunaPulse: AniList ID watchlist save could not be finalized");
         remove(temporary);
     }
 }
 
 static void toggle_selected_watchlist(void) {
-    if (selected_nav < 3 && selected_item >= 0 &&
-        selected_item < WATCHLIST_ITEMS_PER_SECTION) {
-        watchlist[selected_nav][selected_item] =
-            !watchlist[selected_nav][selected_item];
-        save_watchlist();
+    AnilistMedia media;
+    uint32_t found = WATCHLIST_ID_CAPACITY;
+    if (!copy_selected_media(&media, NULL) || media.id <= 0) return;
+    for (uint32_t i = 0; i < watchlist_ids_count; ++i) {
+        if (watchlist_ids[i] == media.id) { found = i; break; }
     }
+    if (found < watchlist_ids_count) {
+        for (uint32_t i = found + 1; i < watchlist_ids_count; ++i)
+            watchlist_ids[i - 1] = watchlist_ids[i];
+        --watchlist_ids_count;
+        watchlist_ids[watchlist_ids_count] = 0;
+    } else {
+        if (watchlist_ids_count >= WATCHLIST_ID_CAPACITY) {
+            SDL_Log("LunaPulse: AniList ID watchlist is full");
+            return;
+        }
+        watchlist_ids[watchlist_ids_count++] = media.id;
+    }
+    save_watchlist_ids();
 }
 
 static int publish_downloaded_cover(const char *url, size_t slot,
@@ -2320,6 +2325,7 @@ static void poster_card(SDL_Renderer *r, int x, int y, int w, int h,
     char live_title[ANILIST_TITLE_CAP];
     const char *display_title = title ? title : "";
     int score = 0;
+    int media_id = 0;
     draw_rounded_rect(r, x, y, w, h, 20, 24, 33, 12);
     if (cover_index < ANILIST_HERO_SLOT && anilist_mutex) {
         if (SDL_LockMutex(anilist_mutex) != 0) {
@@ -2333,6 +2339,7 @@ static void poster_card(SDL_Renderer *r, int x, int y, int w, int h,
             snprintf(live_title, sizeof(live_title), "%.30s", source);
             display_title = live_title;
             score = media->average_score;
+            media_id = media->id;
         } else if (cover_index >= ANILIST_RESULT_CAP &&
                    cover_index < ANILIST_HERO_SLOT &&
                    cover_index - ANILIST_RESULT_CAP < seasonal_count) {
@@ -2341,6 +2348,7 @@ static void poster_card(SDL_Renderer *r, int x, int y, int w, int h,
             snprintf(live_title, sizeof(live_title), "%.30s", source);
             display_title = live_title;
             score = media->average_score;
+            media_id = media->id;
         }
         draw_cached_cover(r, cover_index, x, y, w, h);
         SDL_UnlockMutex(anilist_mutex);
@@ -2368,9 +2376,7 @@ static void poster_card(SDL_Renderer *r, int x, int y, int w, int h,
         draw_pill(r, x + w - 64, y + 8, 60, 26, 20, 24, 33);
         draw_text_px(r, x + w - 58, y + 13, score_text, 13, 255, 255, 255);
     }
-    if (selected_nav < 3 && index >= 0 &&
-        index < WATCHLIST_ITEMS_PER_SECTION &&
-        watchlist[selected_nav][index]) {
+    if (watchlist_has_id(media_id)) {
         draw_pill(r, x + 8, y + 8, 72, 26, 0, 91, 128);
         draw_text_px(r, x + 17, y + 13, "SAVED", 14, 238, 248, 255);
     }
@@ -2641,7 +2647,7 @@ static void draw_ui(SDL_Renderer *renderer) {
                     char title[ANILIST_TITLE_CAP];
                     int x, y;
                     size_t cover_slot;
-                    int watchlist_index = (int)(i % WATCHLIST_ITEMS_PER_SECTION);
+                    int watchlist_index = (int)i;
                     if (!anilist_mutex || SDL_LockMutex(anilist_mutex) != 0)
                         break;
                     if (i < browse_trending_count) {
@@ -3923,9 +3929,10 @@ int main(int argc, char **argv) {
     else
         SDL_Log("Startup stage: Inter font initialized");
     lp_boot_log("font initialization returned");
-    lp_boot_log("loading local watchlist");
-    load_watchlist();
-    SDL_Log("Startup stage: watchlist loaded");
+    lp_boot_log("loading AniList ID watchlist");
+    load_watchlist_ids();
+    SDL_Log("Startup stage: AniList ID watchlist loaded (%u titles)",
+            (unsigned int)watchlist_ids_count);
     lp_boot_log("loading local JSON settings");
     load_config();
     lp_boot_log("scanning local video directories");
