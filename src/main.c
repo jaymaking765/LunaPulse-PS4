@@ -2828,6 +2828,12 @@ static void draw_ui(SDL_Renderer *renderer) {
                                     content_focus && selected_item == i, title);
                     ++visible_index;
                 }
+                if (visible_index == 0) {
+                    draw_text_px(renderer, 64, search_open ? 426 : 366,
+                                 search_query[0] ? "No anime match that search. Try another title." :
+                                 "No anime titles are available yet.",
+                                 18, 174, 185, 199);
+                }
             }
         }
         browse_catalog_done: ;
