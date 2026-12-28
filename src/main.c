@@ -1096,6 +1096,7 @@ static void update_focused_banner(void) {
     AnilistMedia media;
     BannerJob *job;
     int loading;
+    int requested_id;
     Uint32 retry_after;
     if (selected_nav != 0 || scene != LP_SCENE_MAIN || !anilist_mutex)
         return;
@@ -1105,9 +1106,10 @@ static void update_focused_banner(void) {
 
     if (SDL_LockMutex(anilist_mutex) != 0) return;
     loading = banner_loading || anilist_loading;
+    requested_id = banner_requested_id;
     retry_after = banner_retry_after;
     SDL_UnlockMutex(anilist_mutex);
-    if (media.id == banner_requested_id || loading ||
+    if (media.id == requested_id || loading ||
         (retry_after != 0 &&
          (Sint32)(SDL_GetTicks() - retry_after) < 0))
         return;
