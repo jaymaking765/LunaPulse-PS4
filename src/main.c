@@ -1921,12 +1921,15 @@ static void draw_fps_overlay(SDL_Renderer *renderer) {
 static int detail_media_episode_count(const AnilistMedia *media);
 
 static void draw_ui(SDL_Renderer *renderer) {
+    static int boot_ui_trace_done = 0;
+    int boot_ui_trace = !boot_ui_trace_done;
     int home_catalog_ready = 0;
     int home_season_ready = 0;
     int home_schedule_ready = 0;
     int home_catalog_loading = 0;
     int home_catalog_error = 0;
     cover_decode_budget = 1;
+    if (boot_ui_trace) lp_boot_log("UI: entered draw_ui");
 
     if (scene == LP_SCENE_PROFILE_PICKER) { draw_profile_picker(renderer); draw_fps_overlay(renderer); return; }
     if (scene == LP_SCENE_PLAYER) { draw_player(renderer); draw_fps_overlay(renderer); return; }
@@ -1941,13 +1944,17 @@ static void draw_ui(SDL_Renderer *renderer) {
         home_catalog_error = anilist_error;
         SDL_UnlockMutex(anilist_mutex);
     }
+    if (boot_ui_trace) lp_boot_log("UI: catalog snapshot complete");
 
     /* Premium TV canvas: deep obsidian, no debug overlays or wireframe chrome. */
     fill(renderer, 0, 0, SCREEN_W, SCREEN_H, background_r, background_g, background_b);
+    if (boot_ui_trace) lp_boot_log("UI: background filled");
 
     /* Top navigation, aligned to a 1080p television safe area. */
     draw_brand_mark(renderer, 54, 16);
+    if (boot_ui_trace) lp_boot_log("UI: brand mark drawn");
     draw_text_px(renderer, 104, 24, "LunaPulse", 28, 244, 247, 252);
+    if (boot_ui_trace) lp_boot_log("UI: first text drawn");
     {
         static const int nav_x[NAV_COUNT] = {650, 790, 935, 1095, 1280};
         static const int nav_w[NAV_COUNT] = {66, 78, 102, 124, 82};
@@ -1977,6 +1984,7 @@ static void draw_ui(SDL_Renderer *renderer) {
         AnilistMedia focused_media;
         size_t focused_slot = ANILIST_HERO_SLOT;
         int has_focused_media = copy_selected_media(&focused_media, &focused_slot);
+        if (boot_ui_trace) lp_boot_log("UI: selected media copied");
         fill(renderer, 0, 104, SCREEN_W, 220, background_r, background_g, background_b);
         if (has_focused_media) {
             const char *live = focused_media.english[0] ?
@@ -2009,6 +2017,7 @@ static void draw_ui(SDL_Renderer *renderer) {
                 672, 104, 1248, 220);
             SDL_UnlockMutex(anilist_mutex);
         }
+        if (boot_ui_trace) lp_boot_log("UI: hero artwork step complete");
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
         for (int x = 0; x < 1120; x += 20) {
             float t = (float)x / 1120.0f;
@@ -2079,6 +2088,7 @@ static void draw_ui(SDL_Renderer *renderer) {
             }
             SDL_RenderSetClipRect(renderer, NULL);
         }
+        if (boot_ui_trace) lp_boot_log("UI: home poster rows complete");
     } else if (selected_nav == 1) {
         draw_text_px(renderer, 64, 126, "Browse", 38, 244, 247, 252);
         if (search_open) {
@@ -2371,6 +2381,7 @@ static void draw_ui(SDL_Renderer *renderer) {
                  "X  SELECT     O  BACK     TRIANGLE  SEARCH     OPTIONS  SETTINGS     L1 / R1  SWITCH TAB",
                  12, 142, 154, 174);
     draw_fps_overlay(renderer);
+    if (boot_ui_trace) { lp_boot_log("UI: draw_ui complete"); boot_ui_trace_done = 1; }
 }
 
 static uint64_t ui_signature(void) {
@@ -3429,7 +3440,9 @@ int main(int argc, char **argv) {
             }
             if (needs_redraw) {
                 draw_ui(renderer);
+                if (startup_frame <= 3) lp_boot_log("FRAME: draw_ui returned");
                 SDL_RenderPresent(renderer);
+                if (startup_frame <= 3) lp_boot_log("FRAME: SDL_RenderPresent returned");
                 /* The software renderer draws to the window surface. Present
                    its completed frame before updating the native window. */
                 if (SDL_UpdateWindowSurface(window) != 0) {
