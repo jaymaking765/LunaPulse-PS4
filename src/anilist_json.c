@@ -11,7 +11,15 @@ typedef enum { J_OBJECT, J_ARRAY, J_STRING, J_PRIMITIVE } JType;
 typedef struct { JType type; size_t start, end, next; } JToken;
 typedef struct { const char *s; size_t len, pos, count; JToken *t; size_t cap; } JParser;
 
-static void ws(JParser *p) { while (p->pos < p->len && isspace((unsigned char)p->s[p->pos])) p->pos++; }
+static int is_json_whitespace(unsigned char c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r';
+}
+
+static void ws(JParser *p) {
+    while (p->pos < p->len &&
+           is_json_whitespace((unsigned char)p->s[p->pos]))
+        p->pos++;
+}
 static int token(JParser *p, JType type, size_t *idx) {
     if (p->count >= p->cap) return -1;
     *idx = p->count++;
@@ -32,7 +40,7 @@ static int parse_string(JParser *p, size_t *out) {
             c = (unsigned char)p->s[p->pos++];
             if (c == 'u') {
                 for (int n=0;n<4;n++) if (p->pos >= p->len || !isxdigit((unsigned char)p->s[p->pos++])) return -1;
-            } else if (!strchr("\"\\/bfnrt", c)) return -1;
+            } else if (c == 0 || !strchr("\"\\/bfnrt", c)) return -1;
         }
     }
     return -1;
@@ -101,7 +109,7 @@ static int parse_value(JParser *p, unsigned depth, size_t *out) {
                 while (p->pos < p->len && isdigit((unsigned char)p->s[p->pos])) p->pos++;
             }
         }
-        if (p->pos < p->len && !isspace((unsigned char)p->s[p->pos]) &&
+        if (p->pos < p->len && !is_json_whitespace((unsigned char)p->s[p->pos]) &&
             p->s[p->pos] != ',' && p->s[p->pos] != ']' && p->s[p->pos] != '}') return -1;
         if (token(p, J_PRIMITIVE, &i)) return -1;
         p->t[i].start = start;
@@ -143,7 +151,7 @@ static int copy_string(const char *s, const JToken *t, size_t idx, char *dst, si
                     value=(value<<4)+(h>='0'&&h<='9'?h-'0':
                         h>='a'&&h<='f'?h-'a'+10:h-'A'+10);
                 }
-                c=value<=0x7f?(unsigned char)value:'?';
+                c=value==0?' ':(value<=0x7f?(unsigned char)value:'?');
             }
             else if(c=='n') c='\n'; else if(c=='r') c='\r'; else if(c=='t') c='\t';
             else if(c=='b') c=' '; else if(c=='f') c=' ';
@@ -236,7 +244,7 @@ static void copy_plain_description(const char *json, const JToken *tokens,
                     value = (value << 4) + (h >= '0' && h <= '9' ? h - '0' :
                         h >= 'a' && h <= 'f' ? h - 'a' + 10 : h - 'A' + 10);
                 }
-                ch = value < 128 ? (unsigned char)value : ' ';
+                ch = value == 0 ? ' ' : (value < 128 ? (unsigned char)value : ' ');
             }
         }
 

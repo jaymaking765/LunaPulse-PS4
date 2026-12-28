@@ -47,12 +47,29 @@ static void test_ongoing_media_metadata(void)
     assert(strcmp(out[0].genres, "Action, Adventure") == 0);
 }
 
+static void test_embedded_nul_text(void)
+{
+    const char *json =
+        "{\"data\":{\"Page\":{\"media\":["
+        "{\"id\":77,\"title\":{\"romaji\":\"One\\u0000Piece\"},"
+        "\"description\":\"A\\u0000title\"}]}}}";
+    AnilistMedia out[1];
+    size_t count = 0;
+
+    assert(anilist_parse_trending(json, strlen(json), out, 1, &count) == 0);
+    assert(count == 1);
+    assert(strcmp(out[0].romaji, "One Piece") == 0);
+    assert(strcmp(out[0].description, "A title") == 0);
+}
+
 static void test_invalid_json(void)
 {
     AnilistMedia out[4];
     size_t count = 99;
     static const char *invalid[] = {
         "{broken",
+        "\v{\"data\":{\"Page\":{\"media\":[]}}}",
+        "{\"data\":{\"Page\":{\"media\":[{\"id\":1\f}]}}}",
         "{\"data\":{\"Page\":{\"media\":[,]}}}",
         "{\"data\":{\"Page\":{\"media\":[{} ,]}}}",
         "{\"data\":{\"Page\":{\"media\":[{\"id\":truegarbage}]}}}",
@@ -62,6 +79,15 @@ static void test_invalid_json(void)
         "{\"data\":{\"Page\":{\"media\":[{\"id\":1}]}}} trailing"
     };
     size_t i;
+    /* An embedded NUL after a backslash is not a valid JSON escape. */
+    static const char invalid_nul_escape[] = {
+        '{', '"', 'x', '"', ':', '"', '\\', '\0', '"', '}'
+    };
+
+    assert(anilist_parse_trending(invalid_nul_escape,
+                                  sizeof(invalid_nul_escape),
+                                  out, 4, &count) < 0);
+    assert(count == 0);
 
     for (i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
         count = 99;
@@ -115,6 +141,7 @@ int main(void)
 {
     test_valid_response();
     test_ongoing_media_metadata();
+    test_embedded_nul_text();
     test_invalid_json();
     test_bounds_and_missing_fields();
     test_catalog_sections();
