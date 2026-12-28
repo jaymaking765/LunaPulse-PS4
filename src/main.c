@@ -1346,6 +1346,8 @@ static void request_anilist_refresh(void) {
         banner_requested_id = -1;
         banner_display_id = -1;
         anilist_count = 0;
+        seasonal_count = 0;
+        airing_count = 0;
         SDL_UnlockMutex(anilist_mutex);
     }
     clear_cover_cache();
