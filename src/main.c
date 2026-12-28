@@ -1543,6 +1543,7 @@ static void draw_profile_picker(SDL_Renderer *renderer) {
     };
 
     fill(renderer, 0, 0, SCREEN_W, SCREEN_H, background_r, background_g, background_b);
+    lp_boot_log("DRAW_UI: background painted");
 
     /* Quiet branded header and centered profile-selection hierarchy. */
     draw_brand_mark(renderer, 884, 82);
@@ -1930,6 +1931,7 @@ static void draw_fps_overlay(SDL_Renderer *renderer) {
 static int detail_media_episode_count(const AnilistMedia *media);
 
 static void draw_ui(SDL_Renderer *renderer) {
+    lp_boot_log("DRAW_UI: entered");
     int home_catalog_ready = 0;
     int home_season_ready = 0;
     int home_schedule_ready = 0;
@@ -1942,13 +1944,16 @@ static void draw_ui(SDL_Renderer *renderer) {
     if (settings_open) { draw_settings(renderer); draw_fps_overlay(renderer); return; }
 
     if (anilist_mutex) {
+        lp_boot_log("DRAW_UI: waiting for initial AniList snapshot lock");
         SDL_LockMutex(anilist_mutex);
+        lp_boot_log("DRAW_UI: acquired initial AniList snapshot lock");
         home_catalog_ready = anilist_count > 0;
         home_season_ready = seasonal_count > 0;
         home_schedule_ready = airing_count > 0;
         home_catalog_loading = anilist_loading;
         home_catalog_error = anilist_error;
         SDL_UnlockMutex(anilist_mutex);
+        lp_boot_log("DRAW_UI: released initial AniList snapshot lock");
     }
 
     /* Premium TV canvas: deep obsidian, no debug overlays or wireframe chrome. */
@@ -1979,6 +1984,7 @@ static void draw_ui(SDL_Renderer *renderer) {
     if (header_action_focus == 1) draw_rounded_outline(renderer, 1638, 11, 64, 64, accent_r, accent_g, accent_b, 30, 3);
     if (header_action_focus == 2) draw_rounded_outline(renderer, 1758, 10, 64, 66, accent_r, accent_g, accent_b, 30, 3);
 
+    lp_boot_log("DRAW_UI: header painted; entering selected page");
     if (selected_nav == 0) {
         char hero_title[ANILIST_TITLE_CAP] = "Discover Anime";
         char hero_meta[128] = "LIVE TRENDING | ANILIST";
@@ -2374,12 +2380,14 @@ static void draw_ui(SDL_Renderer *renderer) {
         draw_text_px(renderer, 310, 868, "CIRCLE  BACK", 16, 166, 180, 198);
     }
 
+    lp_boot_log("DRAW_UI: selected page painted");
     if (notifications_open) draw_notifications(renderer);
     draw_rounded_rect(renderer, 0, 1038, SCREEN_W, 42, background_r, background_g, background_b, 0);
     draw_text_px(renderer, 64, 1048,
                  "X  SELECT     O  BACK     TRIANGLE  SEARCH     OPTIONS  SETTINGS     L1 / R1  SWITCH TAB",
                  12, 142, 154, 174);
     draw_fps_overlay(renderer);
+    lp_boot_log("DRAW_UI: completed all drawing");
 }
 
 static uint64_t ui_signature(void) {
