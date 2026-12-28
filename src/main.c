@@ -4119,9 +4119,11 @@ static void handle_dualshock4(void) {
     }
     if (pressed & ORBIS_PAD_BUTTON_SQUARE) {
         if (content_focus && !detail_open) {
-            if (selected_nav != 4) {
+            /* Browse reserves Square for its sort cycle above; do not
+               also toggle the selected anime's watchlist state here. */
+            if (selected_nav != 1 && selected_nav != 4) {
                 toggle_selected_watchlist();
-            } else if (profile_library_focus && selected_item >= 3) {
+            } else if (selected_nav == 4 && profile_library_focus && selected_item >= 3) {
                 toggle_selected_watchlist();
                 {
                     int count = content_item_count();
