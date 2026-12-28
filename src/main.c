@@ -3810,7 +3810,7 @@ static void handle_dualshock4(void) {
     r2_pressed = state.analogButtons.r2 >= 150 ||
                  (state.buttons & ORBIS_PAD_BUTTON_R2) != 0;
     if (scene == LP_SCENE_MAIN && !settings_open && !notifications_open &&
-        !detail_open && selected_nav == 1 && content_focus) {
+        !detail_open && !search_open && selected_nav == 1 && content_focus) {
         Uint32 trigger_now = SDL_GetTicks();
         int l2_edge = l2_pressed && !previous_l2_pressed;
         int r2_edge = r2_pressed && !previous_r2_pressed;
@@ -3851,11 +3851,11 @@ static void handle_dualshock4(void) {
         browse_trigger_pending = 0;
         browse_trigger_pending_at = 0;
         if (scene == LP_SCENE_MAIN && !settings_open && !notifications_open &&
-            !detail_open && l2_pressed && !previous_l2_pressed) {
+            !detail_open && !search_open && l2_pressed && !previous_l2_pressed) {
             move_nav(-1);
             repeated_direction = 0;
         } else if (scene == LP_SCENE_MAIN && !settings_open &&
-                   !notifications_open && !detail_open &&
+                   !notifications_open && !detail_open && !search_open &&
                    r2_pressed && !previous_r2_pressed) {
             move_nav(1);
             repeated_direction = 0;
