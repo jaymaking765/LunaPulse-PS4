@@ -212,6 +212,99 @@ int anilist_fetch_catalog(char *response, size_t response_capacity,
     return 0;
 }
 
+/* Fetch one additional trending page on demand. This deliberately uses the
+   same checked OpenOrbis HTTP stack as the initial catalog request. The caller
+   owns the response buffer; no catalog or artwork data is written to storage. */
+int anilist_fetch_trending_page(int page, char *response,
+                                size_t response_capacity,
+                                size_t *response_size)
+{
+    static const char query[] =
+        "query { Page(page: %d, perPage: 24) { media(type: ANIME, "
+        "sort: TRENDING_DESC) { id title { romaji english } "
+        "coverImage { large extraLarge } bannerImage episodes "
+        "nextAiringEpisode { episode } averageScore "
+        "description(asHtml: false) genres format seasonYear } } }";
+    int result, template_id = -1, connection_id = -1, request_id = -1;
+    int status_code = 0;
+    char graphql_payload[2048];
+    size_t payload_size, used = 0;
+    uint8_t chunk[RESPONSE_CHUNK_BYTES];
+
+    if (response_size) *response_size = 0;
+    if (page < 2 || page > 100 || !response || response_capacity < 2 ||
+        !response_size) return -50;
+    response[0] = '\\0';
+    result = snprintf(graphql_payload, sizeof(graphql_payload),
+                      "{\\"query\\":\\"%s\\"}",
+                      "");
+    (void)result;
+    /* Build the query separately so the numeric page is never user text. */
+    {
+        char query_text[1800];
+        int query_length = snprintf(query_text, sizeof(query_text), query, page);
+        if (query_length <= 0 || (size_t)query_length >= sizeof(query_text))
+            return -51;
+        result = snprintf(graphql_payload, sizeof(graphql_payload),
+                          "{\\"query\\":\\"%s\\"}", query_text);
+        if (result <= 0 || (size_t)result >= sizeof(graphql_payload))
+            return -51;
+    }
+    payload_size = strlen(graphql_payload);
+    result = initialize_http();
+    if (result < 0) return result;
+
+    template_id = sceHttpCreateTemplate(http_context_id, ANILIST_AGENT,
+                                        ORBIS_HTTP_VERSION_1_1, 1);
+    if (template_id < 0) return -52;
+    connection_id = sceHttpCreateConnectionWithURL(template_id, ANILIST_URL, 1);
+    if (connection_id < 0) {
+        close_request(-1, -1, template_id);
+        return -53;
+    }
+    request_id = sceHttpCreateRequestWithURL(
+        connection_id, ORBIS_METHOD_POST, ANILIST_URL, (uint64_t)payload_size);
+    if (request_id < 0) {
+        close_request(-1, connection_id, template_id);
+        return -54;
+    }
+    result = sceHttpAddRequestHeader(request_id, "Content-Type",
+                                     "application/json", 0);
+    if (result >= 0)
+        result = sceHttpAddRequestHeader(request_id, "Accept",
+                                         "application/json", 0);
+    if (result < 0) {
+        close_request(request_id, connection_id, template_id);
+        return -55;
+    }
+    result = sceHttpSendRequest(request_id, graphql_payload, payload_size);
+    if (result < 0) {
+        close_request(request_id, connection_id, template_id);
+        return -56;
+    }
+    result = sceHttpGetStatusCode(request_id, &status_code);
+    if (result < 0 || status_code != 200) {
+        close_request(request_id, connection_id, template_id);
+        return status_code > 0 ? -3000 - status_code : -57;
+    }
+    for (;;) {
+        int received = sceHttpReadData(request_id, chunk, sizeof(chunk));
+        if (received < 0 || (size_t)received >= response_capacity - used) {
+            close_request(request_id, connection_id, template_id);
+            response[0] = '\\0';
+            return received < 0 ? -58 : -59;
+        }
+        if (received == 0) break;
+        memcpy(response + used, chunk, (size_t)received);
+        used += (size_t)received;
+    }
+    response[used] = '\\0';
+    *response_size = used;
+    close_request(request_id, connection_id, template_id);
+    return 0;
+}
+
+
 
 /* AniList cover and banner artwork are served from this CDN host. Keep URL
    validation narrow: metadata from the API must not turn the image worker into
