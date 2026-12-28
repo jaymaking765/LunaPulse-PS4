@@ -34,6 +34,7 @@ static int home_scroll_y = 0;
 static int browse_scroll_y = 0;
 static int search_open = 0;
 static char search_query[96];
+static int browse_media_type_filter = 0; /* 0=ALL, 1=TV, 2=MOVIE, 3=OVA, 4=ONA, 5=SPECIAL */
 static int selected_item = 0;
 static int detail_open = 0;
 static int settings_open = 0;
@@ -169,6 +170,7 @@ static uint32_t panel_cache_clock;
 static int lp_contains_case(const char *text, const char *query);
 static int browse_media_matches_search(const AnilistMedia *media, const char *query);
 static int browse_search_query_is_empty(const char *query);
+static int browse_media_matches_filters(const AnilistMedia *media, const char *query);
 static void apply_theme_colors(void);
 static void clear_panel_cache(void);
 static void clear_cover_cache(void);
@@ -1644,7 +1646,7 @@ static void move_content_grid(int dx, int dy) {
     /* Browse selection stores catalog indices, but search lays out only
        matching cards. Navigate that filtered list so hidden titles cannot
        consume controller moves or leave the focus outline off-screen. */
-    if (selected_nav == 1 && !browse_search_query_is_empty(search_query) && anilist_mutex) {
+    if (selected_nav == 1 && (!browse_search_query_is_empty(search_query) || browse_media_type_filter != 0) && anilist_mutex) {
         int filtered[ANILIST_BROWSE_CAP];
         int filtered_count = 0;
         int current = -1;
@@ -1656,7 +1658,7 @@ static void move_content_grid(int dx, int dy) {
                 const AnilistMedia *media = i < anilist_count
                     ? &anilist_items[i]
                     : &seasonal_items[i - anilist_count];
-                if (browse_media_matches_search(media, search_query)) {
+                if (browse_media_matches_filters(media, search_query)) {
                     filtered[filtered_count] = (int)i;
                     if ((int)i == selected_item) current = filtered_count;
                     ++filtered_count;
@@ -2760,18 +2762,18 @@ static void draw_ui(SDL_Renderer *renderer) {
                          17, 225, 232, 242);
             draw_text_px(renderer, 820, 190, "ENTER DONE  |  O CLOSE", 13, accent_r, accent_g, accent_b);
         }
-        draw_text_px(renderer, 64, search_open ? 244 : 184, "Find your next favorite", 18, 151, 165, 184);
+        draw_text_px(renderer, 64, search_open ? 244 : 184, "Find your next favorite  |  L1/R1: FORMAT", 18, 151, 165, 184);
         {
             static const char *filters[] = {"ALL", "TV", "MOVIE", "OVA", "ONA", "SPECIAL", "GENRE", "YEAR", "SORT"};
             int x = 64;
             for (int i = 0; i < 9; ++i) {
                 int widths[] = {74, 64, 108, 82, 82, 112, 104, 92, 92};
                 draw_pill(renderer, x, search_open ? 286 : 226, widths[i], 38,
-                          i == 0 ? accent_r : 20, i == 0 ? accent_g : 24,
-                          i == 0 ? accent_b : 33);
+                          i == browse_media_type_filter ? accent_r : 20, i == browse_media_type_filter ? accent_g : 24,
+                          i == browse_media_type_filter ? accent_b : 33);
                 draw_text_px(renderer, x + 16, search_open ? 297 : 237, filters[i], 14,
-                             i == 0 ? 255 : 190, i == 0 ? 255 : 201,
-                             i == 0 ? 255 : 216);
+                             i == browse_media_type_filter ? 255 : 190, i == browse_media_type_filter ? 255 : 201,
+                             i == browse_media_type_filter ? 255 : 216);
                 x += widths[i] + 12;
             }
         }
@@ -2811,14 +2813,14 @@ static void draw_ui(SDL_Renderer *renderer) {
                         const AnilistMedia *media = &anilist_items[i];
                         snprintf(title, sizeof(title), "%.127s",
                                  media->english[0] ? media->english : media->romaji);
-                        matches_search = browse_media_matches_search(media, search_query);
+                        matches_search = browse_media_matches_filters(media, search_query);
                         cover_slot = i;
                     } else {
                         size_t seasonal_index = i - browse_trending_count;
                         const AnilistMedia *media = &seasonal_items[seasonal_index];
                         snprintf(title, sizeof(title), "%.127s",
                                  media->english[0] ? media->english : media->romaji);
-                        matches_search = browse_media_matches_search(media, search_query);
+                        matches_search = browse_media_matches_filters(media, search_query);
                         cover_slot = ANILIST_RESULT_CAP + seasonal_index;
                     }
                     SDL_UnlockMutex(anilist_mutex);
@@ -3416,6 +3418,15 @@ static int browse_media_matches_search(const AnilistMedia *media, const char *qu
            lp_contains_case(media->romaji, normalized);
 }
 
+static int browse_media_matches_filters(const AnilistMedia *media, const char *query) {
+    static const char *formats[] = {"", "TV", "MOVIE", "OVA", "ONA", "SPECIAL"};
+    if (!media) return 0;
+    if (browse_media_type_filter > 0 && browse_media_type_filter < 6 &&
+        strcasecmp(media->format, formats[browse_media_type_filter]) != 0)
+        return 0;
+    return browse_media_matches_search(media, query);
+}
+
 static void activate_main_selection(void) {
     if (header_action_focus >= 0) {
         int action = header_action_focus; header_action_focus = -1;
@@ -3821,8 +3832,15 @@ static void handle_dualshock4(void) {
         return;
     }
 
-    /* L1/R1 remain the primary shoulder tab controls. */
-    if (!detail_open && selected_nav == 3 &&
+    /* Browse uses L1/R1 to cycle supported media-format filters while
+       the poster grid is focused; elsewhere shoulders retain tab navigation. */
+    if (!detail_open && selected_nav == 1 && content_focus &&
+        (pressed & (ORBIS_PAD_BUTTON_L1 | ORBIS_PAD_BUTTON_R1))) {
+        int step = (pressed & ORBIS_PAD_BUTTON_R1) ? 1 : -1;
+        browse_media_type_filter = (browse_media_type_filter + step + 6) % 6;
+        reset_browse_search_selection();
+        repeated_direction = 0;
+    } else if (!detail_open && selected_nav == 3 &&
         (pressed & (ORBIS_PAD_BUTTON_L1 | ORBIS_PAD_BUTTON_R1))) {
         community_tab = (pressed & ORBIS_PAD_BUTTON_R1) ? 1 : 0;
         selected_item = 0;
@@ -3990,7 +4008,7 @@ static void reset_browse_search_selection(void) {
     if (selected_nav != 1) return;
     selected_item = 0;
     browse_scroll_y = 0;
-    if (browse_search_query_is_empty(search_query) || !anilist_mutex) return;
+    if ((browse_search_query_is_empty(search_query) && browse_media_type_filter == 0) || !anilist_mutex) return;
     if (SDL_LockMutex(anilist_mutex) != 0) return;
     {
         size_t total = anilist_count + seasonal_count;
