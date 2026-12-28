@@ -18,6 +18,8 @@
 
 extern void lp_boot_log(const char *step);
 
+/* Hard cap for transient in-memory image payloads; no disk cache exists. */
+#define LP_IMAGE_MAX_BYTES (8u * 1024u * 1024u)
 #define LP_IMAGE_MAX_DIMENSION 2048
 #define LP_IMAGE_MAX_PIXELS (3u * 1024u * 1024u)
 
