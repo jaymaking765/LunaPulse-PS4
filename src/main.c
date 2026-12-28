@@ -2843,7 +2843,14 @@ static void handle_dualshock4(void) {
                 selected_nav, content_focus, selected_item);
     }
 
-    if (pressed & ORBIS_PAD_BUTTON_TRIANGLE) { open_search(); return; }
+    /* Triangle is Search only on the normal main screen. Let modal views
+       handle it themselves (close Search / finish manifest editing). */
+    if ((pressed & ORBIS_PAD_BUTTON_TRIANGLE) &&
+        scene == LP_SCENE_MAIN && !settings_open &&
+        !notifications_open && !detail_open && !search_open) {
+        open_search();
+        return;
+    }
 
     /* L2/R2 are analog triggers on a DS4; detect a deliberate pull once
        per press, independently of the digital shoulder button bits. */
