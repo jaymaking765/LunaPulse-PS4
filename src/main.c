@@ -4131,8 +4131,21 @@ static void handle_dualshock4(void) {
         else if (direction < 0 && header_action_focus >= 0) { if (header_action_focus == 0) { header_action_focus = -1; selected_nav = NAV_COUNT - 1; } else --header_action_focus; }
         else if (direction) move_nav(direction);
         else if ((state.buttons & ORBIS_PAD_BUTTON_DOWN) || vertical_axis > 0) {
-            content_focus = 1;
-            selected_item = 0;
+            if (header_action_focus == 0) {
+                open_search();
+            } else if (header_action_focus == 1) {
+                notifications_open = 1;
+                header_action_focus = -1;
+            } else if (header_action_focus == 2) {
+                selected_nav = 4;
+                header_action_focus = -1;
+                profile_library_focus = 0;
+                profile_watchlist_offset = 0;
+                selected_item = 0;
+            } else {
+                content_focus = 1;
+                selected_item = 0;
+            }
             direction_repeat(0);
         }
     } else {
