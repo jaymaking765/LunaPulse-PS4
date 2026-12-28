@@ -32,7 +32,7 @@ static int parse_string(JParser *p, size_t *out) {
             c = (unsigned char)p->s[p->pos++];
             if (c == 'u') {
                 for (int n=0;n<4;n++) if (p->pos >= p->len || !isxdigit((unsigned char)p->s[p->pos++])) return -1;
-            } else if (!strchr("\"\\/bfnrt", c)) return -1;
+            } else if (c == 0 || !strchr("\"\\/bfnrt", c)) return -1;
         }
     }
     return -1;
