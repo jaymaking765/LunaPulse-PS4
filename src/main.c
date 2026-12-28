@@ -4548,7 +4548,7 @@ int main(int argc, char **argv) {
                             const AnilistMedia *media = i < anilist_count
                                 ? &anilist_items[i]
                                 : &seasonal_items[i - anilist_count];
-                            if (!browse_media_matches_search(media, search_query))
+                            if (!browse_media_matches_filters(media, search_query))
                                 continue;
                             if ((int)i == selected_item) {
                                 found_position = visible_position;
