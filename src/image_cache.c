@@ -18,11 +18,15 @@
 
 extern void lp_boot_log(const char *step);
 
-#define LP_IMAGE_MAX_BYTES (8u * 1024u * 1024u)
 #define LP_IMAGE_MAX_DIMENSION 2048
 #define LP_IMAGE_MAX_PIXELS (3u * 1024u * 1024u)
 
-#define LP_IMAGE_CACHE_DIR "/data/LunaPulse/cache"
+
+int lp_image_cache_init(void)
+{
+    /* stb_image has no global codec initialization requirement. */
+    return 0;
+}
 
 /* Bilinear resampling in straight RGBA space. The output dimensions never
    exceed max_width/max_height and the source is already dimension-bounded. */
