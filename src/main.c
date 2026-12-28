@@ -4082,7 +4082,15 @@ static void handle_events(void) {
                 if (event.key.keysym.sym == SDLK_ESCAPE) close_search();
                 else if (event.key.keysym.sym == SDLK_BACKSPACE) {
                     size_t used = strlen(search_query);
-                    if (used) search_query[used - 1] = '\0';
+                    if (used > 0) {
+                        size_t start = used - 1;
+                        /* SDL_TEXTINPUT appends UTF-8. Remove the complete
+                           final codepoint instead of leaving broken bytes. */
+                        while (start > 0 &&
+                               (((unsigned char)search_query[start] & 0xC0u) == 0x80u))
+                            --start;
+                        search_query[start] = '\0';
+                    }
                 } else if (event.key.keysym.sym == SDLK_RETURN) close_search();
                 continue;
             }
