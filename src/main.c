@@ -1008,7 +1008,7 @@ static int publish_media_cover(const AnilistMedia *media, size_t slot,
                                       item_index, media->id, max_bytes);
     if (result != 0 && media->extra_large_cover_url[0] &&
         strcmp(media->cover_url, media->extra_large_cover_url) != 0) {
-        lp_boot_log("ARTWORK: preferred cover failed; trying extraLarge fallback");
+        lp_boot_log("ARTWORK: extraLarge cover failed; trying large fallback");
         result = publish_downloaded_cover(media->extra_large_cover_url, slot,
                                           kind, item_index, media->id,
                                           max_bytes);
