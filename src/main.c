@@ -3748,20 +3748,32 @@ static void handle_dualshock4(void) {
         if (state.buttons & ORBIS_PAD_BUTTON_UP) direction = -1;
         else if (state.buttons & ORBIS_PAD_BUTTON_DOWN) direction = 1;
         else direction = vertical_axis;
-        direction = direction_repeat(direction);
-        if (direction) move_content(direction);
         if (selected_nav == 4) {
             int horizontal = stick_axis(state.leftStick.x);
             if (horizontal == 0) horizontal = stick_axis(state.rightStick.x);
             if (state.buttons & ORBIS_PAD_BUTTON_LEFT) horizontal = -1;
             else if (state.buttons & ORBIS_PAD_BUTTON_RIGHT) horizontal = 1;
-            horizontal = direction_repeat(horizontal);
             if (horizontal) {
-                profile_library_focus = horizontal > 0;
-                if (profile_library_focus) {
-                    if (content_item_count() > 3 && selected_item < 3) selected_item = 3;
-                } else if (selected_item >= 3) selected_item = 0;
+                direction_repeat(0);
+                horizontal = direction_repeat(horizontal);
+                if (horizontal) {
+                    profile_library_focus = horizontal > 0;
+                    if (profile_library_focus) {
+                        if (content_item_count() > 3 && selected_item < 3)
+                            selected_item = 3;
+                    } else if (selected_item >= 3) {
+                        selected_item = 0;
+                    }
+                }
+            } else if (direction) {
+                direction = direction_repeat(direction);
+                if (direction) move_content(direction);
+            } else {
+                direction_repeat(0);
             }
+        } else {
+            direction = direction_repeat(direction);
+            if (direction) move_content(direction);
         }
     } else if (!detail_open) {
         horizontal_axis = stick_axis(state.leftStick.x);
@@ -3798,17 +3810,21 @@ static void handle_dualshock4(void) {
     }
     if (pressed & ORBIS_PAD_BUTTON_SQUARE) {
         if (content_focus && !detail_open) {
-            toggle_selected_watchlist();
-            if (selected_nav == 4 && profile_library_focus) {
-                int count = content_item_count();
-                if (count <= 3) {
-                    profile_library_focus = 0;
-                    selected_item = 0;
-                    profile_watchlist_offset = 0;
-                } else if (selected_item >= count) {
-                    selected_item = count - 1;
-                    if (selected_item - 3 < profile_watchlist_offset)
-                        profile_watchlist_offset = selected_item - 3;
+            if (selected_nav != 4) {
+                toggle_selected_watchlist();
+            } else if (profile_library_focus && selected_item >= 3) {
+                toggle_selected_watchlist();
+                {
+                    int count = content_item_count();
+                    if (count <= 3) {
+                        profile_library_focus = 0;
+                        selected_item = 0;
+                        profile_watchlist_offset = 0;
+                    } else if (selected_item >= count) {
+                        selected_item = count - 1;
+                        if (selected_item - 3 < profile_watchlist_offset)
+                            profile_watchlist_offset = selected_item - 3;
+                    }
                 }
             }
         }
