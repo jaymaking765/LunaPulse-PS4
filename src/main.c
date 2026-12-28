@@ -2138,7 +2138,10 @@ static void draw_notifications(SDL_Renderer *renderer) {
         draw_text_px(renderer, 1124, 244, "Enable episode notifications in Settings.",
                      17, 174, 185, 199);
     } else if (anilist_mutex) {
-        SDL_LockMutex(anilist_mutex);
+        if (SDL_LockMutex(anilist_mutex) != 0) {
+            draw_text_px(renderer, 1124, 244, "Schedule is temporarily unavailable.",
+                         17, 174, 185, 199);
+        } else {
         if (airing_count == 0)
             draw_text_px(renderer, 1124, 244,
                          anilist_loading ? "Loading this week's schedule..." :
@@ -2155,6 +2158,7 @@ static void draw_notifications(SDL_Renderer *renderer) {
                          14, 132, 148, 166);
         }
         SDL_UnlockMutex(anilist_mutex);
+        }
     }
     draw_text_px(renderer, 1124, 890, "X / O  CLOSE", 15, 174, 185, 199);
 }
@@ -2872,8 +2876,7 @@ static uint64_t ui_signature(void) {
     LP_HASH_VALUE(community_votes[2]);
     for (i = 0; manifest_url[i]; ++i) LP_HASH_VALUE(manifest_url[i]);
     for (i = 0; i < sizeof(watchlist); ++i) LP_HASH_VALUE(watchlist_bytes[i]);
-    if (anilist_mutex) {
-        SDL_LockMutex(anilist_mutex);
+    if (anilist_mutex && SDL_LockMutex(anilist_mutex) == 0) {
         LP_HASH_VALUE(anilist_revision);
         LP_HASH_VALUE(anilist_count);
         LP_HASH_VALUE(seasonal_count);
