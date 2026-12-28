@@ -3190,6 +3190,8 @@ static void open_settings(void) {
     content_focus = 0;
     manifest_editing = 0;
     SDL_StopTextInput();
+    /* Settings can be opened from several screens and shortcuts. */
+    direction_repeat(0);
 }
 
 static void close_settings(void) {
@@ -3222,6 +3224,8 @@ static void open_search(void) {
 static void close_search(void) {
     search_open = 0;
     SDL_StopTextInput();
+    /* Search has its own close path rather than close_current_view(). */
+    direction_repeat(0);
 }
 
 static void home_vertical_focus(int direction) {
