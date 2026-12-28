@@ -33,11 +33,11 @@ static int http_context_id = -1;
    available as a fallback. bannerImage is returned at its original CDN size. */
 static const char graphql_query[] =
     "query($season: MediaSeason!, $year: Int!, $from: Int!, $to: Int!) { "
-    "trending: Page(page: 1, perPage: 12) { media(type: ANIME, sort: TRENDING_DESC) { "
+    "trending: Page(page: 1, perPage: 24) { media(type: ANIME, sort: TRENDING_DESC) { "
     "id title { romaji english } coverImage { large extraLarge } bannerImage "
     "episodes nextAiringEpisode { episode } averageScore description(asHtml: false) "
     "genres format seasonYear } } "
-    "seasonal: Page(page: 1, perPage: 12) { media(type: ANIME, season: $season, "
+    "seasonal: Page(page: 1, perPage: 24) { media(type: ANIME, season: $season, "
     "seasonYear: $year, sort: POPULARITY_DESC) { id title { romaji english } "
     "coverImage { large extraLarge } bannerImage episodes nextAiringEpisode { episode } "
     "averageScore description(asHtml: false) genres format seasonYear } } "
