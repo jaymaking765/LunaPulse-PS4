@@ -85,7 +85,7 @@ static const Uint8 background_palette[4][3] = {{11,13,18},{0,0,0},{13,21,38},{18
 #define ANILIST_RESULT_CAP 24
 #define ANILIST_SCHEDULE_CAP 24
 #define ANILIST_HERO_SLOT (ANILIST_RESULT_CAP * 2)
-#define ANILIST_RESPONSE_CAP 131072
+#define ANILIST_RESPONSE_CAP 262144
 static SDL_mutex *anilist_mutex = NULL;
 static SDL_Thread *anilist_thread = NULL;
 static SDL_Thread *banner_thread = NULL;
