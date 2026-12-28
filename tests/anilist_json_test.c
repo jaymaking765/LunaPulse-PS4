@@ -62,6 +62,15 @@ static void test_invalid_json(void)
         "{\"data\":{\"Page\":{\"media\":[{\"id\":1}]}}} trailing"
     };
     size_t i;
+    /* An embedded NUL after a backslash is not a valid JSON escape. */
+    static const char invalid_nul_escape[] = {
+        '{', '"', 'x', '"', ':', '"', '\\', '\0', '"', '}'
+    };
+
+    assert(anilist_parse_trending(invalid_nul_escape,
+                                  sizeof(invalid_nul_escape),
+                                  out, 4, &count) < 0);
+    assert(count == 0);
 
     for (i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
         count = 99;
