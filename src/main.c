@@ -3303,7 +3303,7 @@ int main(int argc, char **argv) {
     SDL_Log("Startup stage: creating window");
     SDL_Window *window = SDL_CreateWindow(
         "LunaPulse", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
-        SCREEN_W, SCREEN_H, 0
+        SCREEN_W, SCREEN_H, SDL_WINDOW_SHOWN | SDL_WINDOW_FULLSCREEN
     );
     if (!window) {
         lp_boot_log("FAIL: SDL_CreateWindow");
@@ -3313,6 +3313,9 @@ int main(int argc, char **argv) {
         return 2;
     }
     lp_boot_log("SDL window created");
+    SDL_ShowWindow(window);
+    SDL_RaiseWindow(window);
+    lp_boot_log("SDL window explicitly shown and raised");
 
     SDL_Log("Startup stage: window created");
     /* This is the surface-renderer sequence used by OpenOrbis' own SDL2
