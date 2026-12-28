@@ -1644,7 +1644,7 @@ static void move_content_grid(int dx, int dy) {
     /* Browse selection stores catalog indices, but search lays out only
        matching cards. Navigate that filtered list so hidden titles cannot
        consume controller moves or leave the focus outline off-screen. */
-    if (selected_nav == 1 && search_query[0] && anilist_mutex) {
+    if (selected_nav == 1 && !browse_search_query_is_empty(search_query) && anilist_mutex) {
         int filtered[ANILIST_BROWSE_CAP];
         int filtered_count = 0;
         int current = -1;
@@ -3990,7 +3990,7 @@ static void reset_browse_search_selection(void) {
     if (selected_nav != 1) return;
     selected_item = 0;
     browse_scroll_y = 0;
-    if (!search_query[0] || !anilist_mutex) return;
+    if (browse_search_query_is_empty(search_query) || !anilist_mutex) return;
     if (SDL_LockMutex(anilist_mutex) != 0) return;
     {
         size_t total = anilist_count + seasonal_count;
@@ -4426,7 +4426,7 @@ int main(int argc, char **argv) {
                    easing keeps motion smooth without fractional text positions. */
                 int target_scroll = (selected_nav == 0 && home_focus_zone == 4) ? 320 : 0;
                 int browse_position = selected_item;
-                if (selected_nav == 1 && search_query[0] && anilist_mutex) {
+                if (selected_nav == 1 && !browse_search_query_is_empty(search_query) && anilist_mutex) {
                     int visible_position = 0;
                     int found_position = -1;
                     if (SDL_LockMutex(anilist_mutex) == 0) {
