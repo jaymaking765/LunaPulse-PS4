@@ -2836,8 +2836,8 @@ static void draw_ui(SDL_Renderer *renderer) {
                 }
                 if (visible_index == 0) {
                     draw_text_px(renderer, 64, search_open ? 426 : 366,
-                                 !browse_search_query_is_empty(search_query)
-                                     ? "No anime match that search. Try another title."
+                                 (!browse_search_query_is_empty(search_query) || browse_media_type_filter != 0)
+                                     ? "No anime match the current filters. Try another filter or title."
                                      : "No anime titles are available yet.",
                                  18, 174, 185, 199);
                 }
@@ -4444,7 +4444,7 @@ int main(int argc, char **argv) {
                    easing keeps motion smooth without fractional text positions. */
                 int target_scroll = (selected_nav == 0 && home_focus_zone == 4) ? 320 : 0;
                 int browse_position = selected_item;
-                if (selected_nav == 1 && !browse_search_query_is_empty(search_query) && anilist_mutex) {
+                if (selected_nav == 1 && (!browse_search_query_is_empty(search_query) || browse_media_type_filter != 0) && anilist_mutex) {
                     int visible_position = 0;
                     int found_position = -1;
                     if (SDL_LockMutex(anilist_mutex) == 0) {
