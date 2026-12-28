@@ -1274,9 +1274,12 @@ static void draw_cached_cover(SDL_Renderer *renderer, size_t index,
         snprintf(crumb, sizeof(crumb), "RENDER: texture slot=%u %s",
                  (unsigned int)index, created ? "created" : "FAILED");
         lp_boot_log(crumb);
-        if (!created)
+        if (!created) {
+            /* Avoid refetching a bad/unsupported image on every render frame. */
+            cover_slots[index].retry_after = SDL_GetTicks() + 5000;
             SDL_Log("LunaPulse: artwork slot %u failed: %s",
                     (unsigned int)index, SDL_GetError());
+        }
     }
     if (cover_slots[index].texture) {
         cover_slots[index].last_used = ++cover_texture_clock;
