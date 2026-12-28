@@ -2400,8 +2400,14 @@ static void draw_player(SDL_Renderer *renderer) {
     if (local_video_count == 0) {
         draw_text_px(renderer, 1460, 330, "No MP4 or M4V files found.", 16, 174, 185, 199);
     } else {
-        for (size_t i = 0; i < local_video_count && i < 10; ++i) {
-            int y = 320 + (int)i * 48;
+        /* Keep the selected entry visible when the library contains more
+           than the ten rows that fit in this panel. */
+        size_t first_visible = selected_video > 9
+            ? (size_t)selected_video - 9 : 0;
+        size_t visible_end = first_visible + 10;
+        if (visible_end > local_video_count) visible_end = local_video_count;
+        for (size_t i = first_visible; i < visible_end; ++i) {
+            int y = 320 + (int)(i - first_visible) * 48;
             if ((int)i == selected_video) {
                 draw_rounded_rect(renderer, 1440, y - 8, 396, 40, 8, 29, 48, 16);
                 draw_rounded_outline(renderer, 1440, y - 8, 396, 40, accent_r, accent_g, accent_b, 16, 2);
