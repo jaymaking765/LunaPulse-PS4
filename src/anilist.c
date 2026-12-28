@@ -29,8 +29,8 @@ static int http_context_id = -1;
 /* Keep the query compact enough for build_catalog_payload's fixed buffer.
    All three catalog groups return the same complete media metadata so Home,
    Browse, and Title Details can use one consistent parser/data model.
-   AniList's "large" cover is the sharp poster source; "extraLarge" remains
-   available as a fallback. bannerImage is returned at its original CDN size. */
+   Request both poster sizes: the parser prefers "extraLarge" and retains
+   "large" as the fallback. bannerImage is returned at its original CDN size. */
 static const char graphql_query[] =
     "query($season: MediaSeason!, $year: Int!, $from: Int!, $to: Int!) { "
     "trending: Page(page: 1, perPage: 24) { media(type: ANIME, sort: TRENDING_DESC) { "
