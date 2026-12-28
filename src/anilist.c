@@ -228,32 +228,24 @@ int anilist_fetch_trending_page(int page, char *response,
     int result, template_id = -1, connection_id = -1, request_id = -1;
     int status_code = 0;
     char graphql_payload[2048];
+    char query_text[1800];
     size_t payload_size, used = 0;
     uint8_t chunk[RESPONSE_CHUNK_BYTES];
 
     if (response_size) *response_size = 0;
     if (page < 2 || page > 100 || !response || response_capacity < 2 ||
         !response_size) return -50;
-    response[0] = '\\0';
+    response[0] = '\0';
+
+    result = snprintf(query_text, sizeof(query_text), query, page);
+    if (result <= 0 || (size_t)result >= sizeof(query_text)) return -51;
     result = snprintf(graphql_payload, sizeof(graphql_payload),
-                      "{\\"query\\":\\"%s\\"}",
-                      "");
-    (void)result;
-    /* Build the query separately so the numeric page is never user text. */
-    {
-        char query_text[1800];
-        int query_length = snprintf(query_text, sizeof(query_text), query, page);
-        if (query_length <= 0 || (size_t)query_length >= sizeof(query_text))
-            return -51;
-        result = snprintf(graphql_payload, sizeof(graphql_payload),
-                          "{\\"query\\":\\"%s\\"}", query_text);
-        if (result <= 0 || (size_t)result >= sizeof(graphql_payload))
-            return -51;
-    }
+                      "{\"query\":\"%s\"}", query_text);
+    if (result <= 0 || (size_t)result >= sizeof(graphql_payload)) return -51;
     payload_size = strlen(graphql_payload);
+
     result = initialize_http();
     if (result < 0) return result;
-
     template_id = sceHttpCreateTemplate(http_context_id, ANILIST_AGENT,
                                         ORBIS_HTTP_VERSION_1_1, 1);
     if (template_id < 0) return -52;
@@ -289,21 +281,25 @@ int anilist_fetch_trending_page(int page, char *response,
     }
     for (;;) {
         int received = sceHttpReadData(request_id, chunk, sizeof(chunk));
-        if (received < 0 || (size_t)received >= response_capacity - used) {
+        if (received < 0) {
             close_request(request_id, connection_id, template_id);
-            response[0] = '\\0';
-            return received < 0 ? -58 : -59;
+            response[0] = '\0';
+            return -58;
         }
         if (received == 0) break;
+        if ((size_t)received > response_capacity - used - 1) {
+            close_request(request_id, connection_id, template_id);
+            response[0] = '\0';
+            return -59;
+        }
         memcpy(response + used, chunk, (size_t)received);
         used += (size_t)received;
     }
-    response[used] = '\\0';
+    response[used] = '\0';
     *response_size = used;
     close_request(request_id, connection_id, template_id);
     return 0;
 }
-
 
 
 /* AniList cover and banner artwork are served from this CDN host. Keep URL
