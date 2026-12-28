@@ -2754,7 +2754,6 @@ static void handle_dualshock4(void) {
     int direction = 0;
     int horizontal_axis = 0;
     int vertical_axis = 0;
-    int right_horizontal_axis = 0;
     int l2_pressed;
     int r2_pressed;
 
