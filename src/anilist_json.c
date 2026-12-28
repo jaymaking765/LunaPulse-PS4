@@ -11,7 +11,15 @@ typedef enum { J_OBJECT, J_ARRAY, J_STRING, J_PRIMITIVE } JType;
 typedef struct { JType type; size_t start, end, next; } JToken;
 typedef struct { const char *s; size_t len, pos, count; JToken *t; size_t cap; } JParser;
 
-static void ws(JParser *p) { while (p->pos < p->len && isspace((unsigned char)p->s[p->pos])) p->pos++; }
+static int is_json_whitespace(unsigned char c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r';
+}
+
+static void ws(JParser *p) {
+    while (p->pos < p->len &&
+           is_json_whitespace((unsigned char)p->s[p->pos]))
+        p->pos++;
+}
 static int token(JParser *p, JType type, size_t *idx) {
     if (p->count >= p->cap) return -1;
     *idx = p->count++;
@@ -101,7 +109,7 @@ static int parse_value(JParser *p, unsigned depth, size_t *out) {
                 while (p->pos < p->len && isdigit((unsigned char)p->s[p->pos])) p->pos++;
             }
         }
-        if (p->pos < p->len && !isspace((unsigned char)p->s[p->pos]) &&
+        if (p->pos < p->len && !is_json_whitespace((unsigned char)p->s[p->pos]) &&
             p->s[p->pos] != ',' && p->s[p->pos] != ']' && p->s[p->pos] != '}') return -1;
         if (token(p, J_PRIMITIVE, &i)) return -1;
         p->t[i].start = start;
