@@ -3398,25 +3398,20 @@ int main(int argc, char **argv) {
                  window_surface->w, window_surface->h, window_surface->pitch);
         lp_boot_log(surface_info);
     }
-    lp_boot_log("BOOT FRAME: drawing MAGENTA display diagnostic");
-    SDL_SetRenderDrawColor(renderer, 255, 0, 255, 255);
+    lp_boot_log("BOOT FRAME: drawing obsidian startup background");
+    SDL_SetRenderDrawColor(renderer, 11, 13, 18, 255);
     if (SDL_RenderClear(renderer) != 0) {
         lp_boot_log("FAIL: BOOT FRAME SDL_RenderClear");
         SDL_Log("LunaPulse: initial surface clear failed: %s", SDL_GetError());
     } else {
-        lp_boot_log("BOOT FRAME: magenta SDL_RenderClear returned");
-        /* SDL software-renderer present already updates the window surface.
-           Do not call SDL_UpdateWindowSurface again: the PS4 backend's flip
-           path must run exactly once for each rendered frame. */
+        lp_boot_log("BOOT FRAME: obsidian SDL_RenderClear returned");
+        /* Keep the existing OpenOrbis surface presentation sequence. */
         SDL_RenderPresent(renderer);
         if (SDL_UpdateWindowSurface(window) != 0) {
             lp_boot_log("FAIL: BOOT FRAME SDL_UpdateWindowSurface");
             SDL_Log("LunaPulse: initial window update failed: %s", SDL_GetError());
         } else {
-            lp_boot_log("BOOT FRAME: magenta window surface updated");
-            lp_boot_log("BOOT FRAME: holding magenta screen for 2 seconds");
-            SDL_Delay(2000);
-            lp_boot_log("BOOT FRAME: magenta diagnostic hold complete");
+            lp_boot_log("BOOT FRAME: obsidian window surface updated");
         }
     }
 
