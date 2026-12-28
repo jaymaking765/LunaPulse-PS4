@@ -876,6 +876,25 @@ static int publish_downloaded_cover(const char *url, size_t slot,
     return 0;
 }
 
+
+static int publish_media_cover(const AnilistMedia *media, size_t slot,
+                               const char *kind, size_t item_index,
+                               size_t max_bytes) {
+    int result;
+    if (!media) return -1;
+
+    result = publish_downloaded_cover(media->cover_url, slot, kind,
+                                      item_index, media->id, max_bytes);
+    if (result != 0 && media->extra_large_cover_url[0] &&
+        strcmp(media->cover_url, media->extra_large_cover_url) != 0) {
+        lp_boot_log("ARTWORK: preferred cover failed; trying extraLarge fallback");
+        result = publish_downloaded_cover(media->extra_large_cover_url, slot,
+                                          kind, item_index, media->id,
+                                          max_bytes);
+    }
+    return result;
+}
+
 typedef struct {
     char url[ANILIST_BANNER_CAP];
     int media_id;
@@ -1020,14 +1039,12 @@ static int anilist_worker(void *unused) {
 
     if (result == 0) {
         for (size_t i = 0; i < parsed_count && i < ANILIST_RESULT_CAP; ++i)
-            (void)publish_downloaded_cover(data->trending[i].cover_url, i,
-                                           "TRENDING", i, data->trending[i].id,
-                                           LP_COVER_MAX_BYTES);
+            (void)publish_media_cover(&data->trending[i], i,
+                                      "TRENDING", i, LP_COVER_MAX_BYTES);
         for (size_t i = 0; i < season_count && i < ANILIST_RESULT_CAP; ++i)
-            (void)publish_downloaded_cover(data->seasonal[i].cover_url,
-                                           ANILIST_RESULT_CAP + i, "SEASONAL", i,
-                                           data->seasonal[i].id,
-                                           LP_COVER_MAX_BYTES);
+            (void)publish_media_cover(&data->seasonal[i],
+                                      ANILIST_RESULT_CAP + i, "SEASONAL", i,
+                                      LP_COVER_MAX_BYTES);
         if (parsed_count > 0) {
             const char *hero = data->trending[0].banner_url[0]
                 ? data->trending[0].banner_url : data->trending[0].cover_url;
