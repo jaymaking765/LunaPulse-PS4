@@ -2809,7 +2809,6 @@ static void draw_ui(SDL_Renderer *renderer) {
         draw_text_px(renderer, 856, 304, "Watchlist", 24, 242, 246, 252);
         {
             int shown = 0;
-            int available = 0;
             if (anilist_mutex && SDL_LockMutex(anilist_mutex) == 0) {
                 for (uint32_t saved_index = 0;
                      saved_index < watchlist_ids_count && shown < 6;
@@ -2844,7 +2843,6 @@ static void draw_ui(SDL_Renderer *renderer) {
                         }
                     }
                     if (!media) continue;
-                    ++available;
                     snprintf(title, sizeof(title), "%.127s",
                              media->english[0] ? media->english : media->romaji);
                     {
