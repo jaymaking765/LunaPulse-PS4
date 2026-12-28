@@ -300,13 +300,24 @@ static void save_config(void) {
     char path[1024], temporary[1024];
     FILE *output;
     int written;
-    if (!config_file_path(path, sizeof(path), 0) ||
-        !config_file_path(temporary, sizeof(temporary), 1)) return;
-    output = fopen(temporary, "wb");
-    if (!output) {
+    int primary_path_available =
+        config_file_path(path, sizeof(path), 0) &&
+        config_file_path(temporary, sizeof(temporary), 1);
+    if (!primary_path_available) {
+        /* If /data is unavailable, use SDL's platform-specific writable
+           preference directory instead of silently skipping the save. */
         if (!config_fallback_path(path, sizeof(path), 0) ||
             !config_fallback_path(temporary, sizeof(temporary), 1)) {
             SDL_Log("LunaPulse: settings path unavailable");
+            return;
+        }
+    }
+    output = fopen(temporary, "wb");
+    if (!output && primary_path_available) {
+        /* The primary mount may exist but still reject file creation. */
+        if (!config_fallback_path(path, sizeof(path), 0) ||
+            !config_fallback_path(temporary, sizeof(temporary), 1)) {
+            SDL_Log("LunaPulse: settings fallback path unavailable");
             return;
         }
         output = fopen(temporary, "wb");
