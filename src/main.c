@@ -29,6 +29,7 @@ static int selected_nav = 0;
 static int content_focus = 0;
 static int home_focus_zone = 0;
 static int home_scroll_y = 0;
+static int browse_scroll_y = 0;
 static int search_open = 0;
 static char search_query[96];
 static int selected_item = 0;
@@ -81,10 +82,10 @@ static const Uint8 accent_palette[6][3] = {{0,168,255},{168,85,247},{16,185,129}
 static const char *background_theme_names[] = {"Obsidian Black", "OLED Pure Black", "Midnight Navy", "Slate Dark"};
 static const Uint8 background_palette[4][3] = {{11,13,18},{0,0,0},{13,21,38},{18,22,31}};
 
-#define ANILIST_RESULT_CAP 12
+#define ANILIST_RESULT_CAP 24
 #define ANILIST_SCHEDULE_CAP 24
 #define ANILIST_HERO_SLOT (ANILIST_RESULT_CAP * 2)
-#define ANILIST_RESPONSE_CAP 65536
+#define ANILIST_RESPONSE_CAP 131072
 static SDL_mutex *anilist_mutex = NULL;
 static SDL_Thread *anilist_thread = NULL;
 static SDL_Thread *banner_thread = NULL;
@@ -655,9 +656,17 @@ static void draw_brand_mark(SDL_Renderer *renderer, int x, int y) {
 }
 
 static int content_item_count(void) {
+    size_t count = 0;
+    if (selected_nav == 1 && anilist_mutex) {
+        if (SDL_LockMutex(anilist_mutex) == 0) {
+            count = anilist_count;
+            SDL_UnlockMutex(anilist_mutex);
+        }
+        if (count > ANILIST_RESULT_CAP) count = ANILIST_RESULT_CAP;
+        return count > 0 ? (int)count : ANILIST_RESULT_CAP;
+    }
     switch (selected_nav) {
         case 0: return 12;
-        case 1: return 12;
         case 2: return 12;
         case 3: return 3;
         default: return 3;
@@ -2155,7 +2164,7 @@ static void draw_ui(SDL_Renderer *renderer) {
                              18, 174, 185, 199);
             } else {
                 int visible_index = 0;
-                for (size_t i = 0; i < browse_count && i < 12; ++i) {
+                for (size_t i = 0; i < browse_count && i < ANILIST_RESULT_CAP; ++i) {
                     char title[ANILIST_TITLE_CAP];
                     int x, y;
                     if (anilist_mutex) SDL_LockMutex(anilist_mutex);
@@ -2165,10 +2174,12 @@ static void draw_ui(SDL_Renderer *renderer) {
                     if (anilist_mutex) SDL_UnlockMutex(anilist_mutex);
                     if (!lp_contains_case(title, search_query)) continue;
                     x = 64 + (visible_index % 6) * 300;
-                    y = (search_open ? 390 : 330) + (visible_index / 6) * 338;
-                    poster_card(renderer, x, y, 190, 275, (int)i, i,
-                                content_focus && selected_item == visible_index,
-                                title);
+                    y = (search_open ? 390 : 330) +
+                        (visible_index / 6) * 338 - browse_scroll_y;
+                    if (y >= 300 && y + 300 <= 1038)
+                        poster_card(renderer, x, y, 190, 275, (int)i, i,
+                                    content_focus && selected_item == visible_index,
+                                    title);
                     ++visible_index;
                 }
             }
@@ -2418,7 +2429,7 @@ static uint64_t ui_signature(void) {
     signature = (signature ^ (uint64_t)(value)) * 1099511628211ULL; \
 } while (0)
     LP_HASH_VALUE(selected_nav);
-    LP_HASH_VALUE(home_focus_zone); LP_HASH_VALUE(home_scroll_y); LP_HASH_VALUE(header_action_focus); LP_HASH_VALUE(search_open);
+    LP_HASH_VALUE(home_focus_zone); LP_HASH_VALUE(home_scroll_y); LP_HASH_VALUE(browse_scroll_y); LP_HASH_VALUE(header_action_focus); LP_HASH_VALUE(search_open);
     LP_HASH_VALUE(accent_color_index); LP_HASH_VALUE(background_theme_index); LP_HASH_VALUE(show_fps_counter);
     if (show_fps_counter) LP_HASH_VALUE(debug_fps);
     for (i = 0; search_query[i]; ++i) LP_HASH_VALUE(search_query[i]);
@@ -3471,6 +3482,15 @@ int main(int argc, char **argv) {
                 /* Move the catalog by a whole-pixel row offset. Four-pixel
                    easing keeps motion smooth without fractional text positions. */
                 int target_scroll = (selected_nav == 0 && home_focus_zone == 4) ? 320 : 0;
+                int browse_target = (selected_nav == 1 && selected_item / 6 > 1)
+                    ? ((selected_item / 6) - 1) * 338 : 0;
+                if (browse_scroll_y < browse_target) {
+                    browse_scroll_y += 8;
+                    if (browse_scroll_y > browse_target) browse_scroll_y = browse_target;
+                } else if (browse_scroll_y > browse_target) {
+                    browse_scroll_y -= 8;
+                    if (browse_scroll_y < browse_target) browse_scroll_y = browse_target;
+                }
                 if (home_scroll_y < target_scroll) {
                     home_scroll_y += 4;
                     if (home_scroll_y > target_scroll) home_scroll_y = target_scroll;
