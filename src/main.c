@@ -1708,8 +1708,8 @@ static void draw_settings(SDL_Renderer *renderer) {
 
     /* Appearance preview reflects theme and accent changes immediately. */
     if (settings_category == 1) {
-        draw_rounded_rect(renderer, 654, 770, 1150, 64, 12,
-                          background_r, background_g, background_b, 255);
+        draw_rounded_rect(renderer, 654, 770, 1150, 64,
+                          background_r, background_g, background_b, 12);
         draw_pill(renderer, 680, 786, 36, 30, accent_r, accent_g, accent_b);
         draw_text_px(renderer, 734, 790, "LIVE PREVIEW  LunaPulse", 16,
                      242, 246, 252);
