@@ -1193,6 +1193,50 @@ static void move_content_grid(int dx, int dy) {
     int rows = (count + columns - 1) / columns;
     int column, row, next_column, next_row, next_item;
 
+    /* Browse selection stores catalog indices, but search lays out only
+       matching cards. Navigate that filtered list so hidden titles cannot
+       consume controller moves or leave the focus outline off-screen. */
+    if (selected_nav == 1 && search_query[0] && anilist_mutex) {
+        int filtered[ANILIST_RESULT_CAP * 2];
+        int filtered_count = 0;
+        int current = -1;
+        if (SDL_LockMutex(anilist_mutex) == 0) {
+            size_t total = anilist_count + seasonal_count;
+            if (total > ANILIST_RESULT_CAP * 2)
+                total = ANILIST_RESULT_CAP * 2;
+            for (size_t i = 0; i < total; ++i) {
+                const AnilistMedia *media = i < anilist_count
+                    ? &anilist_items[i]
+                    : &seasonal_items[i - anilist_count];
+                const char *name = media->english[0]
+                    ? media->english : media->romaji;
+                if (lp_contains_case(name, search_query)) {
+                    filtered[filtered_count] = (int)i;
+                    if ((int)i == selected_item) current = filtered_count;
+                    ++filtered_count;
+                }
+            }
+            SDL_UnlockMutex(anilist_mutex);
+        } else {
+            return;
+        }
+        if (filtered_count <= 0 || (dx == 0 && dy == 0)) return;
+        if (current < 0) current = 0;
+        rows = (filtered_count + columns - 1) / columns;
+        column = current % columns;
+        row = current / columns;
+        next_column = column + dx;
+        next_row = row + dy;
+        if (next_column < 0) next_column = columns - 1;
+        if (next_column >= columns) next_column = 0;
+        if (next_row < 0) next_row = rows - 1;
+        if (next_row >= rows) next_row = 0;
+        next_item = next_row * columns + next_column;
+        if (next_item >= filtered_count) next_item = filtered_count - 1;
+        selected_item = filtered[next_item];
+        return;
+    }
+
     if (count <= 0 || (dx == 0 && dy == 0)) return;
     if (selected_item < 0 || selected_item >= count) selected_item = 0;
     column = selected_item % columns;
