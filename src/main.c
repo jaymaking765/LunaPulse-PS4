@@ -1332,10 +1332,19 @@ static void request_anilist_refresh(void) {
         SDL_WaitThread(trending_page_thread, NULL);
         trending_page_thread = NULL;
     }
+    /* The focused-banner worker can still publish into the hero RAM slot.
+       Join it before clearing that slot or starting a fresh catalog load. */
+    if (banner_thread) {
+        SDL_WaitThread(banner_thread, NULL);
+        banner_thread = NULL;
+    }
     if (SDL_LockMutex(anilist_mutex) == 0) {
         trending_page_next = 2;
         trending_page_exhausted = 0;
         trending_page_error = 0;
+        banner_loading = 0;
+        banner_requested_id = -1;
+        banner_display_id = -1;
         anilist_count = 0;
         SDL_UnlockMutex(anilist_mutex);
     }
