@@ -168,6 +168,7 @@ static uint32_t panel_cache_clock;
 
 static int lp_contains_case(const char *text, const char *query);
 static int browse_media_matches_search(const AnilistMedia *media, const char *query);
+static int browse_search_query_is_empty(const char *query);
 static void apply_theme_colors(void);
 static void clear_panel_cache(void);
 static void clear_cover_cache(void);
