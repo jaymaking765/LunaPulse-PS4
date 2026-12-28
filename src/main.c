@@ -2317,8 +2317,6 @@ static void draw_ui(SDL_Renderer *renderer) {
     int home_catalog_ready = 0;
     int home_season_ready = 0;
     int home_schedule_ready = 0;
-    int home_catalog_loading = 0;
-    int home_catalog_error = 0;
     cover_decode_budget = 1;
 
     if (scene == LP_SCENE_PROFILE_PICKER) { draw_profile_picker(renderer); draw_fps_overlay(renderer); return; }
@@ -2327,15 +2325,16 @@ static void draw_ui(SDL_Renderer *renderer) {
 
     if (anilist_mutex) {
         lp_boot_log("DRAW_UI: waiting for initial AniList snapshot lock");
-        SDL_LockMutex(anilist_mutex);
-        lp_boot_log("DRAW_UI: acquired initial AniList snapshot lock");
-        home_catalog_ready = anilist_count > 0;
-        home_season_ready = seasonal_count > 0;
-        home_schedule_ready = airing_count > 0;
-        home_catalog_loading = anilist_loading;
-        home_catalog_error = anilist_error;
-        SDL_UnlockMutex(anilist_mutex);
-        lp_boot_log("DRAW_UI: released initial AniList snapshot lock");
+        if (SDL_LockMutex(anilist_mutex) == 0) {
+            lp_boot_log("DRAW_UI: acquired initial AniList snapshot lock");
+            home_catalog_ready = anilist_count > 0;
+            home_season_ready = seasonal_count > 0;
+            home_schedule_ready = airing_count > 0;
+            SDL_UnlockMutex(anilist_mutex);
+            lp_boot_log("DRAW_UI: released initial AniList snapshot lock");
+        } else {
+            lp_boot_log("DRAW_UI: initial AniList snapshot lock failed");
+        }
     }
 
     /* Premium TV canvas: deep obsidian, no debug overlays or wireframe chrome. */
@@ -2390,7 +2389,7 @@ static void draw_ui(SDL_Renderer *renderer) {
                      focused_media.description);
         } else if (anilist_mutex) {
             lp_boot_log("HOME: waiting for fallback catalog lock");
-            SDL_LockMutex(anilist_mutex);
+            if (SDL_LockMutex(anilist_mutex) == 0) {
             lp_boot_log("HOME: acquired fallback catalog lock");
             if (anilist_count > 0) {
                 const AnilistMedia *hero = &anilist_items[0];
@@ -2403,10 +2402,13 @@ static void draw_ui(SDL_Renderer *renderer) {
             }
             SDL_UnlockMutex(anilist_mutex);
             lp_boot_log("HOME: released fallback catalog lock");
+            } else {
+                lp_boot_log("HOME: fallback catalog lock failed");
+            }
         }
         if (anilist_mutex) {
             lp_boot_log("HOME: waiting for banner cover lock");
-            SDL_LockMutex(anilist_mutex);
+            if (SDL_LockMutex(anilist_mutex) == 0) {
             lp_boot_log("HOME: acquired banner cover lock");
             draw_cached_cover(renderer,
                 has_focused_media && banner_display_id == focused_media.id ?
@@ -2417,6 +2419,9 @@ static void draw_ui(SDL_Renderer *renderer) {
             lp_boot_log("HOME: banner cover draw returned");
             SDL_UnlockMutex(anilist_mutex);
             lp_boot_log("HOME: released banner cover lock");
+            } else {
+                lp_boot_log("HOME: banner cover lock failed");
+            }
         }
         SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
         lp_boot_log("HOME: entering hero fades and text");
@@ -2581,6 +2586,7 @@ static void draw_ui(SDL_Renderer *renderer) {
                 }
             }
         }
+        browse_catalog_done: ;
     } else if (selected_nav == 2) {
         draw_text_px(renderer, 64, 126, "Schedule", 38, 244, 247, 252);
         draw_text_px(renderer, 64, 184, "Upcoming episodes from the live AniList calendar", 18, 151, 165, 184);
