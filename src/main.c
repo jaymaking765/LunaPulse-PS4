@@ -1818,6 +1818,13 @@ static void draw_wrapped_text_px(SDL_Renderer *r, int x, int y,
             if (cursor[used] == ' ') last_space = cursor + used;
             ++used;
         }
+        /* max_chars is a byte bound, but AniList descriptions are UTF-8.
+           If the limit lands inside a multibyte sequence, move the boundary
+           back to its leading byte so the font's UTF-8 sanitizer sees a
+           complete character rather than a broken fragment. */
+        while (used > 0 && cursor[used] &&
+               ((unsigned char)cursor[used] & 0xC0u) == 0x80u)
+            --used;
         if (cursor[used] && cursor[used] != '\n' && used == (size_t)max_chars &&
             last_space && last_space > cursor)
             used = (size_t)(last_space - cursor);
