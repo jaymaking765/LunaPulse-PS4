@@ -394,8 +394,11 @@ static void lp_log_output(void *userdata, int category,
 void lp_boot_log(const char *step) {
     int locked = 0;
     if (!lp_log_file || !step) return;
+    /* Diagnostics must never stall the render thread. The AniList worker can
+       be writing a checkpoint at the same time as the first frame; use a
+       non-blocking lock and drop only that diagnostic line when busy. */
     if (boot_log_mutex) {
-        if (SDL_LockMutex(boot_log_mutex) != 0) return;
+        if (SDL_TryLockMutex(boot_log_mutex) != 0) return;
         locked = 1;
     }
     fprintf(lp_log_file, "BOOT: %s\n", step);
