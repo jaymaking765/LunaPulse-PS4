@@ -706,7 +706,15 @@ static int content_item_count(void) {
     }
     switch (selected_nav) {
         case 0: return 12;
-        case 2: return 12;
+        case 2:
+            /* The Schedule view renders only real airing entries. Keep
+               controller focus within that same bounded list. */
+            if (!anilist_mutex || SDL_LockMutex(anilist_mutex) != 0)
+                return 0;
+            count = airing_count;
+            SDL_UnlockMutex(anilist_mutex);
+            if (count > 12) count = 12;
+            return (int)count;
         case 3: return 3;
         default: return 3;
     }
