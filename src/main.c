@@ -167,6 +167,7 @@ static LpPanelTexture panel_cache[LP_PANEL_CACHE_CAPACITY];
 static uint32_t panel_cache_clock;
 
 static int lp_contains_case(const char *text, const char *query);
+static int browse_media_matches_search(const AnilistMedia *media, const char *query);
 static void apply_theme_colors(void);
 static void clear_panel_cache(void);
 static void clear_cover_cache(void);
@@ -1654,9 +1655,7 @@ static void move_content_grid(int dx, int dy) {
                 const AnilistMedia *media = i < anilist_count
                     ? &anilist_items[i]
                     : &seasonal_items[i - anilist_count];
-                const char *name = media->english[0]
-                    ? media->english : media->romaji;
-                if (lp_contains_case(name, search_query)) {
+                if (browse_media_matches_search(media, search_query)) {
                     filtered[filtered_count] = (int)i;
                     if ((int)i == selected_item) current = filtered_count;
                     ++filtered_count;
@@ -3381,6 +3380,15 @@ static int lp_contains_case(const char *text, const char *query) {
     return 0;
 }
 
+static int browse_media_matches_search(const AnilistMedia *media, const char *query) {
+    if (!media) return 0;
+    if (!query || !query[0]) return 1;
+    /* Search both title variants so an English display title does not hide
+       a result when the user types its Romaji title (or vice versa). */
+    return lp_contains_case(media->english, query) ||
+           lp_contains_case(media->romaji, query);
+}
+
 static void activate_main_selection(void) {
     if (header_action_focus >= 0) {
         int action = header_action_focus; header_action_focus = -1;
@@ -3965,9 +3973,7 @@ static void reset_browse_search_selection(void) {
             const AnilistMedia *media = i < anilist_count
                 ? &anilist_items[i]
                 : &seasonal_items[i - anilist_count];
-            const char *name = media->english[0]
-                ? media->english : media->romaji;
-            if (lp_contains_case(name, search_query)) {
+            if (browse_media_matches_search(media, search_query)) {
                 selected_item = (int)i;
                 break;
             }
@@ -4404,9 +4410,7 @@ int main(int argc, char **argv) {
                             const AnilistMedia *media = i < anilist_count
                                 ? &anilist_items[i]
                                 : &seasonal_items[i - anilist_count];
-                            const char *name = media->english[0]
-                                ? media->english : media->romaji;
-                            if (!lp_contains_case(name, search_query))
+                            if (!browse_media_matches_search(media, search_query))
                                 continue;
                             if ((int)i == selected_item) {
                                 found_position = visible_position;
