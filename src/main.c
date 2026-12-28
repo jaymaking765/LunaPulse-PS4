@@ -175,6 +175,7 @@ static void request_anilist_refresh(void);
 static int copy_selected_media(AnilistMedia *out, size_t *cover_slot);
 static int watchlist_loaded_count(void);
 static int copy_watchlist_media_at(int visible_index, AnilistMedia *out, size_t *cover_slot);
+static void reset_browse_search_selection(void);
 void lp_boot_log(const char *step);
 static void lp_boot_log_close(void);
 static int render_copy_clipped(SDL_Renderer *renderer, SDL_Texture *texture,
@@ -3276,6 +3277,9 @@ static void open_search(void) {
     selected_item = 0;
     header_action_focus = -1;
     search_open = 1;
+    /* Reopening Search must restore focus to a result matching the retained
+       query, rather than assuming catalog index zero is still visible. */
+    reset_browse_search_selection();
     SDL_StartTextInput();
     repeated_direction = 0;
     direction_repeat_at = 0;
