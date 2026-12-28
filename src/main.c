@@ -1432,7 +1432,10 @@ static void request_anilist_refresh(void) {
     int already_loading;
     if (!anilist_enabled || !anilist_mutex) return;
 
-    SDL_LockMutex(anilist_mutex);
+    if (SDL_LockMutex(anilist_mutex) != 0) {
+        lp_boot_log("REFRESH: catalog mutex lock failed; refresh skipped");
+        return;
+    }
     already_loading = anilist_loading || trending_page_loading;
     if (!already_loading) {
         anilist_loading = 1;
@@ -1482,10 +1485,14 @@ static void request_anilist_refresh(void) {
 
     anilist_thread = SDL_CreateThread(anilist_worker, "LunaPulseAniList", NULL);
     if (!anilist_thread) {
-        SDL_LockMutex(anilist_mutex);
-        anilist_loading = 0;
-        anilist_error = -200;
-        SDL_UnlockMutex(anilist_mutex);
+        if (SDL_LockMutex(anilist_mutex) == 0) {
+            anilist_loading = 0;
+            anilist_error = -200;
+            ++anilist_revision;
+            SDL_UnlockMutex(anilist_mutex);
+        } else {
+            lp_boot_log("REFRESH: mutex lock failed while reporting worker creation failure");
+        }
         SDL_Log("LunaPulse: could not start AniList worker: %s", SDL_GetError());
     }
 }
