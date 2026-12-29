@@ -64,14 +64,15 @@ static uint32_t lp_utf8_next(const unsigned char **cursor)
         *cursor = p + 1;
         return p[0];
     }
-    if (p[0] >= 0xC2 && p[0] <= 0xDF && p[1] >= 0x80 && p[1] <= 0xBF) {
+    if (p[0] >= 0xC2 && p[0] <= 0xDF && p[1] != 0 &&
+        p[1] >= 0x80 && p[1] <= 0xBF) {
         cp = ((uint32_t)(p[0] & 0x1F) << 6) | (uint32_t)(p[1] & 0x3F);
         *cursor = p + 2;
         return cp;
     }
     if (p[0] >= 0xE0 && p[0] <= 0xEF &&
-        p[1] >= 0x80 && p[1] <= 0xBF &&
-        p[2] >= 0x80 && p[2] <= 0xBF &&
+        p[1] != 0 && p[1] >= 0x80 && p[1] <= 0xBF &&
+        p[2] != 0 && p[2] >= 0x80 && p[2] <= 0xBF &&
         !(p[0] == 0xE0 && p[1] < 0xA0) &&
         !(p[0] == 0xED && p[1] >= 0xA0)) {
         cp = ((uint32_t)(p[0] & 0x0F) << 12) |
@@ -80,9 +81,9 @@ static uint32_t lp_utf8_next(const unsigned char **cursor)
         return cp;
     }
     if (p[0] >= 0xF0 && p[0] <= 0xF4 &&
-        p[1] >= 0x80 && p[1] <= 0xBF &&
-        p[2] >= 0x80 && p[2] <= 0xBF &&
-        p[3] >= 0x80 && p[3] <= 0xBF &&
+        p[1] != 0 && p[1] >= 0x80 && p[1] <= 0xBF &&
+        p[2] != 0 && p[2] >= 0x80 && p[2] <= 0xBF &&
+        p[3] != 0 && p[3] >= 0x80 && p[3] <= 0xBF &&
         !(p[0] == 0xF0 && p[1] < 0x90) &&
         !(p[0] == 0xF4 && p[1] >= 0x90)) {
         cp = ((uint32_t)(p[0] & 0x07) << 18) |
