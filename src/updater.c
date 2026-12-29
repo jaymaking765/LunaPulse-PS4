@@ -297,9 +297,10 @@ static int install_worker(void *argument)
         transferred = progress.length ? progress.transferred :
                                          progress.transferredTotal;
         if (g_update_mutex && SDL_LockMutex(g_update_mutex) == 0) {
-            if (total)
-                g_update.progress_percent =
-                    (int)(((uint64_t)transferred * 100u) / total);
+            if (total) {
+                int percent = (int)(((uint64_t)transferred * 100u) / total);
+                g_update.progress_percent = percent > 100 ? 100 : percent;
+            }
             SDL_UnlockMutex(g_update_mutex);
         }
         if (total && transferred >= total) break;
