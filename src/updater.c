@@ -58,7 +58,7 @@ static int json_string_value(const char *json, const char *key,
         if (c >= 0x20 || c == '\n' || c == '\t') out[used++] = (char)c;
     }
     out[used] = '\0';
-    return *p == '"' ? 0 : -1;
+    return (*p == '"' || used + 1 >= capacity) ? 0 : -1;
 }
 
 static unsigned int json_unsigned_value(const char *json, const char *key)
