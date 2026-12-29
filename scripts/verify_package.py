@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Structural checks for the staged PS4 app and generated PKG."""
 from pathlib import Path
+import os
 import struct
 import sys
 from PIL import Image
@@ -11,7 +12,7 @@ EXPECTED = {
     "CONTENT_ID": "IV0000-LUNA00001_00-LUNAPULSE0000000",
     "TITLE": "LunaPulse",
     "TITLE_ID": "LUNA00001",
-    "VERSION": "1.00",
+    "VERSION": os.environ.get("APP_VERSION", "1.00"),
 }
 
 def read_sfo(path: Path) -> dict:

@@ -21,6 +21,11 @@ int anilist_network_init(void);
 int anilist_fetch_catalog(char *response, size_t response_capacity,
                           size_t *response_size);
 
+/* Fetch the latest LunaPulse GitHub Release metadata over the existing
+   OpenOrbis HTTP context. The caller owns the bounded response buffer. */
+int anilist_fetch_latest_release(char *response, size_t response_capacity,
+                                 size_t *response_size);
+
 /* Fetch one additional trending page (page 2 or later) into a caller-owned
    bounded JSON buffer. Intended for on-demand Browse pagination. */
 int anilist_fetch_trending_page(int page, char *response,

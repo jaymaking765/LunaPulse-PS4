@@ -19,7 +19,7 @@ jobs:
     env:
       APP_NAME: LunaPulse
       TITLE_ID: LUNA00001
-      APP_VERSION: "1.00"
+      APP_VERSION: "1.01"
       OO_TOOLCHAIN_VERSION: v0.5.4
 
     steps:
@@ -121,7 +121,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for file in Makefile src/main.c src/font_renderer.c src/font_renderer.h assets/fonts/InterVariable.ttf assets/fonts/OFL.txt sce_sys/icon0.png sce_sys/pic0.png; do
+          for file in Makefile src/main.c src/updater.c src/updater.h src/font_renderer.c src/font_renderer.h assets/fonts/InterVariable.ttf assets/fonts/OFL.txt sce_sys/icon0.png sce_sys/pic0.png; do
             test -s "$file" || { echo "::error file=$file::Required project input is missing or empty"; exit 1; }
           done
 
@@ -129,6 +129,7 @@ jobs:
         shell: bash
         env:
           OO_PS4_TOOLCHAIN: ${{ runner.temp }}/OpenOrbisSDK
+          BUILD_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           export PATH="$OO_PS4_TOOLCHAIN/bin/linux:$OO_PS4_TOOLCHAIN:$PATH"
@@ -164,8 +165,11 @@ jobs:
         with:
           tag_name: latest
           target_commitish: ${{ github.sha }}
-          name: LunaPulse Latest
-          body: Automated PS4 package built from commit ${{ github.sha }}.
+          name: LunaPulse v${{ env.APP_VERSION }}
+          body: |
+            LunaPulse v${{ env.APP_VERSION }}
+            Build commit: ${{ github.sha }}
+          generate_release_notes: true
           files: build/LunaPulse.pkg
           overwrite_files: true
           fail_on_unmatched_files: true
@@ -179,7 +183,7 @@ jobs:
             echo ""
             echo "- Title: LunaPulse"
             echo "- Title ID: LUNA00001"
-            echo "- Version: 1.00"
+            echo "- Version: 1.01"
             echo "- Toolchain: OpenOrbis ${OO_TOOLCHAIN_VERSION}"
             echo "- Package: build/LunaPulse.pkg"
             echo "- Artifact: LunaPulse-PS4-PKG"
