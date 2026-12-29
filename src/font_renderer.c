@@ -493,7 +493,6 @@ int lp_font_draw(SDL_Renderer *renderer, int x, int y, const char *text,
             return -1;
     SDL_SetTextureColorMod(font_atlas, red, green, blue);
 
-    {
     const unsigned char *cursor = (const unsigned char *)text;
     while (*cursor) {
         uint32_t ch = lp_supported_codepoint(lp_utf8_next(&cursor));
