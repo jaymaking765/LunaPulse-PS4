@@ -6,6 +6,7 @@
 #include <orbis/Sysmodule.h>
 #include <orbis/UserService.h>
 #include <stdint.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -123,7 +124,7 @@ static int parse_release(const char *json)
     if (!g_update.package_size) return -9;
     if (strncmp(g_update.download_url,
         "https://github.com/jaymaking765/LunaPulse-PS4/releases/download/",
-        66) != 0 || !strstr(g_update.download_url, "LunaPulse.pkg"))
+        64) != 0 || !strstr(g_update.download_url, "LunaPulse.pkg"))
         return -10;
     return 0;
 }
@@ -136,12 +137,17 @@ static int check_release(void)
                                               &response_size);
     if (result < 0) return result;
     if (response_size < 32 || response[0] != '{') return -20;
+    if (!g_update_mutex || SDL_LockMutex(g_update_mutex) != 0) return -21;
     result = parse_release(response);
-    if (result < 0) return result;
-    if (strcmp(g_update.release_commit, LP_BUILD_SHA) == 0)
-        set_state(LP_UPDATE_CURRENT, 0);
-    else
-        set_state(LP_UPDATE_AVAILABLE, 0);
+    if (result < 0) {
+        SDL_UnlockMutex(g_update_mutex);
+        return result;
+    }
+    result = strcmp(g_update.release_commit, LP_BUILD_SHA) == 0 ?
+             LP_UPDATE_CURRENT : LP_UPDATE_AVAILABLE;
+    g_update.state = (LpUpdateState)result;
+    g_update.error_code = 0;
+    SDL_UnlockMutex(g_update_mutex);
     return 0;
 }
 
@@ -159,9 +165,9 @@ static int initialize_installer(void **heap_out)
     OrbisBgftInitParams params;
     int result;
     void *heap;
-    if (sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_APP_INST_UTIL) < 0)
+    if (sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_APP_INST_UTIL) != 0)
         return -101;
-    if (sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_BGFT) < 0)
+    if (sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_BGFT) != 0)
         return -102;
     result = sceAppInstUtilInitialize();
     if (result < 0) return result;
@@ -288,9 +294,13 @@ int lp_updater_init(void)
 
 static void reap_worker(void)
 {
+    LpUpdateState state;
     if (!g_update_thread) return;
-    if (g_update.state == LP_UPDATE_CHECKING ||
-        g_update.state == LP_UPDATE_INSTALLING) return;
+    if (g_update_mutex && SDL_LockMutex(g_update_mutex) == 0) {
+        state = g_update.state;
+        SDL_UnlockMutex(g_update_mutex);
+    } else return;
+    if (state == LP_UPDATE_CHECKING || state == LP_UPDATE_INSTALLING) return;
     SDL_WaitThread(g_update_thread, NULL);
     g_update_thread = NULL;
     g_worker_kind = 0;
@@ -300,13 +310,18 @@ void lp_updater_check_async(void)
 {
     if (!g_update_mutex) return;
     reap_worker();
-    if (g_update.state == LP_UPDATE_CHECKING ||
-        g_update.state == LP_UPDATE_INSTALLING ||
-        g_update.state == LP_UPDATE_AVAILABLE ||
-        g_update.state == LP_UPDATE_NEEDS_REPLACE_CONFIRMATION)
-        return;
-    g_update.state = LP_UPDATE_CHECKING;
-    g_update.error_code = 0;
+    if (g_update_mutex && SDL_LockMutex(g_update_mutex) == 0) {
+        LpUpdateState state = g_update.state;
+        if (state == LP_UPDATE_CHECKING || state == LP_UPDATE_INSTALLING ||
+            state == LP_UPDATE_AVAILABLE ||
+            state == LP_UPDATE_NEEDS_REPLACE_CONFIRMATION) {
+            SDL_UnlockMutex(g_update_mutex);
+            return;
+        }
+        g_update.state = LP_UPDATE_CHECKING;
+        g_update.error_code = 0;
+        SDL_UnlockMutex(g_update_mutex);
+    }
     g_update_thread = SDL_CreateThread(check_worker, "LunaPulseUpdateCheck", NULL);
     if (!g_update_thread) set_state(LP_UPDATE_ERROR, -106);
     else g_worker_kind = 1;
@@ -316,12 +331,18 @@ void lp_updater_start_install(int confirm_replace)
 {
     if (!g_update_mutex) return;
     reap_worker();
-    if (g_update.state != LP_UPDATE_AVAILABLE &&
-        !(confirm_replace &&
-          g_update.state == LP_UPDATE_NEEDS_REPLACE_CONFIRMATION))
-        return;
-    g_update.progress_percent = 0;
-    g_update.error_code = 0;
+    if (g_update_mutex && SDL_LockMutex(g_update_mutex) == 0) {
+        if (g_update.state != LP_UPDATE_AVAILABLE &&
+            !(confirm_replace &&
+              g_update.state == LP_UPDATE_NEEDS_REPLACE_CONFIRMATION)) {
+            SDL_UnlockMutex(g_update_mutex);
+            return;
+        }
+        g_update.progress_percent = 0;
+        g_update.error_code = 0;
+        g_update.state = LP_UPDATE_INSTALLING;
+        SDL_UnlockMutex(g_update_mutex);
+    }
     g_update_thread = SDL_CreateThread(install_worker, "LunaPulseUpdateInstall",
                                        (void *)(intptr_t)confirm_replace);
     if (!g_update_thread) set_state(LP_UPDATE_ERROR, -107);
