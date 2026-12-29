@@ -302,6 +302,81 @@ int anilist_fetch_trending_page(int page, char *response,
 }
 
 
+
+/* Read release metadata from the official LunaPulse GitHub repository. This
+   uses the same checked HTTPS client as AniList and never writes metadata to
+   the PS4 filesystem. */
+int anilist_fetch_latest_release(char *response, size_t response_capacity,
+                                 size_t *response_size)
+{
+    static const char url[] =
+        "https://api.github.com/repos/jaymaking765/LunaPulse-PS4/releases/tags/latest";
+    int result, template_id = -1, connection_id = -1, request_id = -1;
+    int status_code = 0;
+    size_t used = 0;
+    uint8_t chunk[RESPONSE_CHUNK_BYTES];
+
+    if (response_size) *response_size = 0;
+    if (!response || response_capacity < 2 || !response_size) return -70;
+    response[0] = '\\0';
+    result = initialize_http();
+    if (result < 0) return result;
+
+    template_id = sceHttpCreateTemplate(http_context_id, ANILIST_AGENT,
+                                        ORBIS_HTTP_VERSION_1_1, 1);
+    if (template_id < 0) return -71;
+    connection_id = sceHttpCreateConnectionWithURL(template_id, url, 1);
+    if (connection_id < 0) {
+        close_request(-1, -1, template_id);
+        return -72;
+    }
+    request_id = sceHttpCreateRequestWithURL(
+        connection_id, ORBIS_METHOD_GET, url, 0);
+    if (request_id < 0) {
+        close_request(-1, connection_id, template_id);
+        return -73;
+    }
+    result = sceHttpAddRequestHeader(request_id, "Accept",
+                                     "application/vnd.github+json", 0);
+    if (result >= 0)
+        result = sceHttpAddRequestHeader(request_id, "X-GitHub-Api-Version",
+                                         "2022-11-28", 0);
+    if (result < 0) {
+        close_request(request_id, connection_id, template_id);
+        return -74;
+    }
+    result = sceHttpSendRequest(request_id, NULL, 0);
+    if (result < 0) {
+        close_request(request_id, connection_id, template_id);
+        return -75;
+    }
+    result = sceHttpGetStatusCode(request_id, &status_code);
+    if (result < 0 || status_code != 200) {
+        close_request(request_id, connection_id, template_id);
+        return status_code > 0 ? -4000 - status_code : -76;
+    }
+    for (;;) {
+        int received = sceHttpReadData(request_id, chunk, sizeof(chunk));
+        if (received < 0) {
+            close_request(request_id, connection_id, template_id);
+            response[0] = '\\0';
+            return -77;
+        }
+        if (received == 0) break;
+        if ((size_t)received > response_capacity - used - 1) {
+            close_request(request_id, connection_id, template_id);
+            response[0] = '\\0';
+            return -78;
+        }
+        memcpy(response + used, chunk, (size_t)received);
+        used += (size_t)received;
+    }
+    response[used] = '\\0';
+    *response_size = used;
+    close_request(request_id, connection_id, template_id);
+    return 0;
+}
+
 /* AniList cover and banner artwork are served from this CDN host. Keep URL
    validation narrow: metadata from the API must not turn the image worker into
    an arbitrary-URL fetcher. Both image paths remain original-size byte streams;
