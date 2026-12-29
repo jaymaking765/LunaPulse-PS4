@@ -1,7 +1,8 @@
 APP_NAME    := LunaPulse
 TITLE       := LunaPulse
 TITLE_ID    := LUNA00001
-VERSION     := 1.00
+VERSION     := 1.01
+BUILD_SHA   ?= unknown
 CONTENT_ID  := IV0000-LUNA00001_00-LUNAPULSE0000000
 
 TOOLCHAIN   := $(OO_PS4_TOOLCHAIN)
@@ -30,7 +31,7 @@ PKG         := $(BUILD_DIR)/$(APP_NAME).pkg
 # Network is implemented with OpenOrbis SceNet/SceSsl/SceHttp (not libcurl).
 # Typography uses the bundled stb_truetype renderer; SDL2_ttf is not in this SDK build.
 LIBS        := -lc -lkernel -lc++ -lSceUserService -lSceVideoOut -lScePad -lSceSysmodule -lSceAudioOut -lSceNet -lSceSsl -lSceHttp -lSDL2 -lSDL2_image -lm
-CFLAGS      := --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -O2 -Wall -Wextra -isysroot $(TOOLCHAIN) -isystem $(TOOLCHAIN)/include -isystem $(TOOLCHAIN)/include/SDL2
+CFLAGS      := -DLP_BUILD_VERSION=\"$(VERSION)\" -DLP_BUILD_SHA=\"$(BUILD_SHA)\" --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -O2 -Wall -Wextra -isysroot $(TOOLCHAIN) -isystem $(TOOLCHAIN)/include -isystem $(TOOLCHAIN)/include/SDL2
 LDFLAGS     := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x --eh-frame-hdr -L$(TOOLCHAIN)/lib $(LIBS) $(TOOLCHAIN)/lib/crt1.o
 
 .PHONY: all pkg clean check-tools stage-assets
