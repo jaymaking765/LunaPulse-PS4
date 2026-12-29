@@ -18,9 +18,9 @@ OBJ_DIR     := $(BUILD_DIR)/obj
 STAGE_DIR   := $(BUILD_DIR)/stage
 SYS_DIR     := $(STAGE_DIR)/sce_sys
 MAIN_SOURCE := src/main.c
-API_SOURCE  := src/anilist.c src/anilist_json.c src/image_cache.c src/font_renderer.c
+API_SOURCE  := src/anilist.c src/anilist_json.c src/image_cache.c src/font_renderer.c src/updater.c
 MAIN_OBJECT := $(OBJ_DIR)/main.o
-API_OBJECTS := $(OBJ_DIR)/anilist.o $(OBJ_DIR)/anilist_json.o $(OBJ_DIR)/image_cache.o $(OBJ_DIR)/font_renderer.o
+API_OBJECTS := $(OBJ_DIR)/anilist.o $(OBJ_DIR)/anilist_json.o $(OBJ_DIR)/image_cache.o $(OBJ_DIR)/font_renderer.o $(OBJ_DIR)/updater.o
 ELF         := $(BUILD_DIR)/$(APP_NAME).elf
 OELF        := $(BUILD_DIR)/$(APP_NAME).oelf
 EBOOT       := $(STAGE_DIR)/eboot.bin
@@ -30,7 +30,7 @@ PKG         := $(BUILD_DIR)/$(APP_NAME).pkg
 
 # Network is implemented with OpenOrbis SceNet/SceSsl/SceHttp (not libcurl).
 # Typography uses the bundled stb_truetype renderer; SDL2_ttf is not in this SDK build.
-LIBS        := -lc -lkernel -lc++ -lSceUserService -lSceVideoOut -lScePad -lSceSysmodule -lSceAudioOut -lSceNet -lSceSsl -lSceHttp -lSDL2 -lSDL2_image -lm
+LIBS        := -lc -lkernel -lc++ -lSceUserService -lSceVideoOut -lScePad -lSceSysmodule -lSceAudioOut -lSceNet -lSceSsl -lSceHttp -lSceBgft -lSceAppInstUtil -lSDL2 -lSDL2_image -lm
 CFLAGS      := -DLP_BUILD_VERSION=\"$(VERSION)\" -DLP_BUILD_SHA=\"$(BUILD_SHA)\" --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -O2 -Wall -Wextra -isysroot $(TOOLCHAIN) -isystem $(TOOLCHAIN)/include -isystem $(TOOLCHAIN)/include/SDL2
 LDFLAGS     := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x --eh-frame-hdr -L$(TOOLCHAIN)/lib $(LIBS) $(TOOLCHAIN)/lib/crt1.o
 
@@ -56,7 +56,7 @@ $(OBJ_DIR):
 $(BUILD_DIR):
 	@mkdir -p "$@"
 
-$(MAIN_OBJECT): $(MAIN_SOURCE) src/anilist.h src/anilist_json.h src/image_cache.h src/font_renderer.h | $(OBJ_DIR) check-tools
+$(MAIN_OBJECT): $(MAIN_SOURCE) src/anilist.h src/anilist_json.h src/image_cache.h src/font_renderer.h src/updater.h | $(OBJ_DIR) check-tools
 	$(CC) $(CFLAGS) -c "$(MAIN_SOURCE)" -o "$@"
 
 $(OBJ_DIR)/anilist.o: src/anilist.c src/anilist.h | $(OBJ_DIR) check-tools
@@ -69,6 +69,9 @@ $(OBJ_DIR)/image_cache.o: src/image_cache.c src/image_cache.h | $(OBJ_DIR) check
 	$(CC) $(CFLAGS) -c "$<" -o "$@"
 
 $(OBJ_DIR)/font_renderer.o: src/font_renderer.c src/font_renderer.h src/third_party/stb_truetype.h | $(OBJ_DIR) check-tools
+	$(CC) $(CFLAGS) -c "$<" -o "$@"
+
+$(OBJ_DIR)/updater.o: src/updater.c src/updater.h src/anilist.h | $(OBJ_DIR) check-tools
 	$(CC) $(CFLAGS) -c "$<" -o "$@"
 
 $(ELF): $(MAIN_OBJECT) $(API_OBJECTS) | $(BUILD_DIR)
