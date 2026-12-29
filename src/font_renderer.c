@@ -103,7 +103,7 @@ static uint32_t lp_supported_codepoint(uint32_t cp)
 {
     switch (cp) {
     case 0x00A0: return (uint32_t)' ';
-    case 0x2018: case 0x2019: return (uint32_t)'\\'';
+    case 0x2018: case 0x2019: return 39u;
     case 0x201C: case 0x201D: return (uint32_t)'"';
     case 0x2013: case 0x2014: return (uint32_t)'-';
     case 0x2022: return (uint32_t)'|';
