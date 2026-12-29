@@ -74,12 +74,32 @@ static unsigned int json_unsigned_value(const char *json, const char *key)
     return end == p + 1 || value > 0xffffffffUL ? 0u : (unsigned int)value;
 }
 
+
+static const char *json_matching_object_end(const char *start)
+{
+    int depth = 0, in_string = 0, escaped = 0;
+    if (!start || *start != '{') return NULL;
+    for (const char *p = start; *p; ++p) {
+        if (in_string) {
+            if (escaped) escaped = 0;
+            else if (*p == '\\') escaped = 1;
+            else if (*p == '"') in_string = 0;
+            continue;
+        }
+        if (*p == '"') in_string = 1;
+        else if (*p == '{') ++depth;
+        else if (*p == '}' && --depth == 0) return p;
+    }
+    return NULL;
+}
+
 static int parse_release(const char *json)
 {
     char asset_name[64];
     char *asset;
-    char *asset_end;
-    char asset_block[2048];
+    char *asset_start;
+    const char *asset_end;
+    char asset_block[4096];
     size_t block_len;
     if (!json) return -1;
 
@@ -109,11 +129,14 @@ static int parse_release(const char *json)
         asset = strstr(asset + 6, "\"name\"");
     }
     if (!asset) return -5;
-    asset_end = strchr(asset, '}');
+    asset_start = asset;
+    while (asset_start > json && *asset_start != '{') --asset_start;
+    if (*asset_start != '{') return -6;
+    asset_end = json_matching_object_end(asset_start);
     if (!asset_end) return -6;
-    block_len = (size_t)(asset_end - asset);
+    block_len = (size_t)(asset_end - asset_start) + 1;
     if (block_len >= sizeof(asset_block)) return -7;
-    memcpy(asset_block, asset, block_len);
+    memcpy(asset_block, asset_start, block_len);
     asset_block[block_len] = '\0';
     if (json_string_value(asset_block, "browser_download_url",
                           g_update.download_url,
