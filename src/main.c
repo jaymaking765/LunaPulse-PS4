@@ -4055,8 +4055,11 @@ static void handle_dualshock4(void) {
             }
             if (pressed & ORBIS_PAD_BUTTON_OPTIONS) close_settings();
         } else if (notifications_open) {
-            if (pressed & (ORBIS_PAD_BUTTON_CROSS | ORBIS_PAD_BUTTON_CIRCLE |
-                           ORBIS_PAD_BUTTON_OPTIONS)) {
+            if (pressed & ORBIS_PAD_BUTTON_CROSS) {
+                activate_update_action();
+                direction_repeat(0);
+            }
+            if (pressed & (ORBIS_PAD_BUTTON_CIRCLE | ORBIS_PAD_BUTTON_OPTIONS)) {
                 notifications_open = 0;
                 direction_repeat(0);
             }
@@ -4485,9 +4488,11 @@ static void handle_events(void) {
                 continue;
             }
             if (notifications_open) {
-                if (event.key.keysym.sym == SDLK_ESCAPE ||
-                    event.key.keysym.sym == SDLK_RETURN ||
-                    event.key.keysym.sym == SDLK_BACKSPACE) {
+                if (event.key.keysym.sym == SDLK_RETURN ||
+                    event.key.keysym.sym == SDLK_SPACE) {
+                    activate_update_action();
+                } else if (event.key.keysym.sym == SDLK_ESCAPE ||
+                           event.key.keysym.sym == SDLK_BACKSPACE) {
                     notifications_open = 0;
                     direction_repeat(0);
                 }
@@ -4731,6 +4736,8 @@ int main(int argc, char **argv) {
     anilist_mutex = SDL_CreateMutex();
     if (!anilist_mutex)
         SDL_Log("LunaPulse: AniList mutex unavailable: %s", SDL_GetError());
+    if (lp_updater_init() != 0)
+        SDL_Log("LunaPulse: native updater could not initialize");
 
     lp_boot_log("initializing optional DualShock 4 input");
     initialize_dualshock4();
@@ -4742,6 +4749,7 @@ int main(int argc, char **argv) {
         unsigned int frame_count = 0;
         unsigned int startup_frame = 0;
         int anilist_refresh_started = 0;
+        int updater_exit_seen = 0;
         Uint32 last_clock_tick = SDL_GetTicks();
         Uint32 fps_window_start = last_clock_tick;
         unsigned int fps_window_frames = 0;
@@ -4770,6 +4778,21 @@ int main(int argc, char **argv) {
             reap_cover_reload_worker();
             update_focused_banner();
             maybe_request_trending_page();
+            if (!update_check_started && anilist_mutex) {
+                int catalog_ready = 0;
+                if (SDL_TryLockMutex(anilist_mutex) == 0) {
+                    catalog_ready = !anilist_loading;
+                    SDL_UnlockMutex(anilist_mutex);
+                }
+                if (catalog_ready) {
+                    lp_updater_check_async();
+                    update_check_started = 1;
+                }
+            }
+            if (!updater_exit_seen && lp_updater_should_exit()) {
+                updater_exit_seen = 1;
+                running = 0;
+            }
             {
                 /* Move the catalog by a whole-pixel row offset. Four-pixel
                    easing keeps motion smooth without fractional text positions. */
@@ -4840,6 +4863,7 @@ int main(int argc, char **argv) {
             if (needs_redraw) {
                 if (startup_frame <= 3) lp_boot_log("FRAME: calling draw_ui");
                 draw_ui(renderer);
+                draw_update_toast(renderer);
                 if (startup_frame <= 3) lp_boot_log("FRAME: draw_ui returned");
                 /* The window renderer owns PS4 display submission. Do not
                    mix this with SDL_UpdateWindowSurface. */
@@ -4899,6 +4923,7 @@ int main(int argc, char **argv) {
         SDL_WaitThread(anilist_thread, NULL);
         anilist_thread = NULL;
     }
+    lp_updater_shutdown();
     if (anilist_mutex) {
         SDL_DestroyMutex(anilist_mutex);
         anilist_mutex = NULL;
