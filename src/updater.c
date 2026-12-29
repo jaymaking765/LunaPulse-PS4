@@ -272,7 +272,7 @@ static int install_worker(void *argument)
         }
         result = register_update_task(user_id, &task_id);
     }
-    if (result < 0 || task_id < 0) {
+    if (result != 0 || task_id < 0) {
         set_state(LP_UPDATE_ERROR, result < 0 ? result : -105);
         goto cleanup;
     }
@@ -286,7 +286,7 @@ static int install_worker(void *argument)
         uint32_t total, transferred;
         memset(&progress, 0, sizeof(progress));
         result = sceBgftServiceDownloadGetProgress(task_id, &progress);
-        if (result < 0 || (progress.transferred > 0 && progress.errorResult != 0)) {
+        if (result != 0 || progress.errorResult != 0) {
             set_state(LP_UPDATE_ERROR,
                       result < 0 ? result : progress.errorResult);
             goto cleanup;
