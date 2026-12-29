@@ -1,3 +1,4 @@
+#include <stdbool.h>
 #include "updater.h"
 #include "anilist.h"
 #include <SDL.h>
@@ -6,7 +7,6 @@
 #include <orbis/Sysmodule.h>
 #include <orbis/UserService.h>
 #include <stdint.h>
-#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
