@@ -3,6 +3,7 @@
 #include "anilist_json.h"
 #include "image_cache.h"
 #include "font_renderer.h"
+#include "updater.h"
 #include <orbis/Pad.h>
 #include <orbis/UserService.h>
 #include <stdint.h>
@@ -56,6 +57,7 @@ static int show_fps_counter = 0, debug_fps = 0, needs_redraw = 1;
 static Uint8 accent_r = 0, accent_g = 168, accent_b = 255;
 static Uint8 background_r = 11, background_g = 13, background_b = 18;
 static int notifications_open = 0;
+static int update_check_started = 0;
 static int community_tab = 0;
 static int community_votes[3] = {0, 0, 0};
 static int scene = 0;
@@ -2345,42 +2347,143 @@ static void draw_settings(SDL_Renderer *renderer) {
     }
 }
 
-static void draw_notifications(SDL_Renderer *renderer) {
-    draw_rounded_rect(renderer, 1080, 92, 776, 860, background_r, background_g, background_b, 24);
-    draw_rounded_outline(renderer, 1080, 92, 776, 860, accent_r, accent_g, accent_b, 24, 2);
-    draw_text_px(renderer, 1124, 130, "Episode alerts", 26, 242, 246, 252);
-    draw_text_px(renderer, 1124, 184,
-                 notifications_enabled ? "UPCOMING ANILIST AIRINGS" : "ALERTS PAUSED",
-                 16, accent_r, accent_g, accent_b);
-    if (!notifications_enabled) {
-        draw_text_px(renderer, 1124, 244, "Enable episode notifications in Settings.",
-                     17, 174, 185, 199);
-    } else if (anilist_mutex) {
-        if (SDL_LockMutex(anilist_mutex) != 0) {
-            draw_text_px(renderer, 1124, 244, "Schedule is temporarily unavailable.",
-                         17, 174, 185, 199);
-        } else {
-        if (airing_count == 0)
-            draw_text_px(renderer, 1124, 244,
-                         anilist_loading ? "Loading this week's schedule..." :
-                         "No airing entries are available.",
-                         17, 174, 185, 199);
-        for (size_t i = 0; i < airing_count && i < 8; ++i) {
-            char line[160];
-            const char *title = airing_items[i].media.english[0] ?
-                airing_items[i].media.english : airing_items[i].media.romaji;
-            snprintf(line, sizeof(line), "EP %d  %.96s", airing_items[i].episode, title);
-            draw_text_px(renderer, 1124, 238 + (int)i * 72, line, 17, 230, 235, 243);
-            draw_text_px(renderer, 1124, 266 + (int)i * 72,
-                         "AniList schedule  |  local alert preview",
-                         14, 132, 148, 166);
-        }
-        SDL_UnlockMutex(anilist_mutex);
-        }
-    }
-    draw_text_px(renderer, 1124, 890, "X / O  CLOSE", 15, 174, 185, 199);
+
+static void activate_update_action(void) {
+    LpUpdateSnapshot update;
+    lp_updater_get_snapshot(&update);
+    if (update.state == LP_UPDATE_AVAILABLE)
+        lp_updater_start_install(0);
+    else if (update.state == LP_UPDATE_NEEDS_REPLACE_CONFIRMATION)
+        lp_updater_start_install(1);
+    else if (update.state != LP_UPDATE_CHECKING &&
+             update.state != LP_UPDATE_INSTALLING &&
+             update.state != LP_UPDATE_INSTALLED)
+        lp_updater_check_async();
 }
 
+static void draw_update_toast(SDL_Renderer *renderer) {
+    LpUpdateSnapshot update;
+    lp_updater_get_snapshot(&update);
+    if (update.state != LP_UPDATE_AVAILABLE &&
+        update.state != LP_UPDATE_NEEDS_REPLACE_CONFIRMATION &&
+        update.state != LP_UPDATE_INSTALLING) return;
+    draw_rounded_rect(renderer, 1270, 30, 580, 66, 20, 26, 36, 245);
+    draw_rounded_outline(renderer, 1270, 30, 580, 66,
+                         accent_r, accent_g, accent_b, 225, 2);
+    draw_text_px(renderer, 1300, 52,
+        update.state == LP_UPDATE_INSTALLING ?
+        "LUNAPULSE UPDATE  |  INSTALLING" :
+        (update.state == LP_UPDATE_AVAILABLE ?
+         "UPDATE AVAILABLE  |  PRESS R3 FOR DETAILS" :
+         "UPDATE READY  |  CONFIRM IN NOTIFICATIONS"),
+        17, 242, 246, 252);
+}
+
+static void draw_notifications(SDL_Renderer *renderer) {
+    LpUpdateSnapshot update;
+    char status[160];
+    draw_rounded_rect(renderer, 1080, 92, 776, 860, background_r, background_g, background_b, 24);
+    draw_rounded_outline(renderer, 1080, 92, 776, 860, accent_r, accent_g, accent_b, 24, 2);
+    draw_text_px(renderer, 1124, 130, "Notifications", 26, 242, 246, 252);
+
+    lp_updater_get_snapshot(&update);
+    draw_rounded_rect(renderer, 1110, 174, 716, 236, 12, 20, 27, 255);
+    draw_rounded_outline(renderer, 1110, 174, 716, 236,
+                         accent_r, accent_g, accent_b, 100, 1);
+    draw_text_px(renderer, 1140, 194, "LUNAPULSE UPDATES", 17,
+                 accent_r, accent_g, accent_b);
+    switch (update.state) {
+        case LP_UPDATE_CHECKING:
+            snprintf(status, sizeof(status), "Checking the latest GitHub release...");
+            break;
+        case LP_UPDATE_CURRENT:
+            snprintf(status, sizeof(status), "You're running the latest LunaPulse build.");
+            break;
+        case LP_UPDATE_AVAILABLE:
+            snprintf(status, sizeof(status), "A newer version is available: %.80s",
+                     update.release_name);
+            break;
+        case LP_UPDATE_NEEDS_REPLACE_CONFIRMATION:
+            snprintf(status, sizeof(status), "Confirm replacement of the installed LunaPulse app.");
+            break;
+        case LP_UPDATE_INSTALLING:
+            snprintf(status, sizeof(status), "Downloading update: %d%%",
+                     update.progress_percent);
+            break;
+        case LP_UPDATE_INSTALLED:
+            snprintf(status, sizeof(status), "Update downloaded. The PS4 is finishing installation.");
+            break;
+        case LP_UPDATE_ERROR:
+            snprintf(status, sizeof(status), "Update failed (0x%08X). Press X to retry.",
+                     (unsigned int)update.error_code);
+            break;
+        default:
+            snprintf(status, sizeof(status), "Press X to check for a new version.");
+            break;
+    }
+    draw_text_px(renderer, 1140, 232, status, 18, 230, 235, 243);
+    if (update.state == LP_UPDATE_AVAILABLE) {
+        draw_wrapped_text_px(renderer, 1140, 268,
+                             update.release_notes[0] ? update.release_notes :
+                             "A new LunaPulse package is ready.",
+                             14, 78, 2, 155, 168, 188);
+        draw_text_px(renderer, 1140, 354, "X  UPDATE NOW       O  LATER",
+                     16, 242, 246, 252);
+    } else if (update.state == LP_UPDATE_NEEDS_REPLACE_CONFIRMATION) {
+        draw_wrapped_text_px(renderer, 1140, 270,
+            "The PS4 reported that LunaPulse is already installed. Confirming will remove the old app entry and queue the new package. Your /data/LunaPulse settings are kept.",
+            14, 78, 3, 220, 190, 150);
+        draw_text_px(renderer, 1140, 365, "X  CONFIRM REPLACE       O  CANCEL",
+                     15, 242, 246, 252);
+    } else if (update.state == LP_UPDATE_INSTALLING) {
+        draw_rounded_rect(renderer, 1140, 300, 650, 16, 8, 37, 45, 255);
+        draw_rounded_rect(renderer, 1140, 300,
+                          650 * update.progress_percent / 100, 16,
+                          accent_r, accent_g, accent_b, 255);
+        draw_text_px(renderer, 1140, 344,
+                     "Keep the PS4 powered on while the update is running.",
+                     14, 155, 168, 188);
+    } else if (update.state == LP_UPDATE_CURRENT) {
+        draw_text_px(renderer, 1140, 286, "No update is needed right now.",
+                     15, 155, 168, 188);
+        draw_text_px(renderer, 1140, 354, "X  CHECK AGAIN       O  CLOSE",
+                     15, 242, 246, 252);
+    } else {
+        draw_text_px(renderer, 1140, 354, "X  CHECK / RETRY       O  CLOSE",
+                     15, 242, 246, 252);
+    }
+
+    draw_text_px(renderer, 1124, 446,
+                 notifications_enabled ? "UPCOMING ANILIST AIRINGS" : "EPISODE ALERTS PAUSED",
+                 16, accent_r, accent_g, accent_b);
+    if (!notifications_enabled) {
+        draw_text_px(renderer, 1124, 500, "Enable episode notifications in Settings.",
+                     16, 174, 185, 199);
+    } else if (anilist_mutex) {
+        if (SDL_LockMutex(anilist_mutex) != 0) {
+            draw_text_px(renderer, 1124, 500, "Schedule is temporarily unavailable.",
+                         16, 174, 185, 199);
+        } else {
+            if (airing_count == 0)
+                draw_text_px(renderer, 1124, 500,
+                             anilist_loading ? "Loading this week's schedule..." :
+                             "No airing entries are available.",
+                             16, 174, 185, 199);
+            for (size_t i = 0; i < airing_count && i < 5; ++i) {
+                char line[160];
+                const char *title = airing_items[i].media.english[0] ?
+                    airing_items[i].media.english : airing_items[i].media.romaji;
+                snprintf(line, sizeof(line), "EP %d  %.96s",
+                         airing_items[i].episode, title);
+                draw_text_px(renderer, 1124, 500 + (int)i * 70,
+                             line, 16, 230, 235, 243);
+            }
+            SDL_UnlockMutex(anilist_mutex);
+        }
+    }
+    draw_text_px(renderer, 1124, 890, "X  ACTION       O  CLOSE",
+                 15, 174, 185, 199);
+}
 
 static void draw_player(SDL_Renderer *renderer) {
     fill(renderer, 0, 0, SCREEN_W, SCREEN_H, background_r, background_g, background_b);
