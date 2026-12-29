@@ -154,7 +154,7 @@ static size_t lp_supported_text(const char *input, char *output, size_t capacity
             used = next;
         }
     }
-    output[used] = '\\0';
+    output[used] = '\0';
     return used;
 }
 
