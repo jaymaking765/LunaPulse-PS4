@@ -232,7 +232,8 @@ static int register_update_task(int user_id, int *task_id)
     params.contentUrl = g_update.download_url;
     params.contentName = "LunaPulse update";
     params.iconPath = "";
-    params.option = ORBIS_BGFT_TASK_OPT_DISABLE_CDN_QUERY_PARAM;
+    params.option = ORBIS_BGFT_TASK_OPT_DISABLE_CDN_QUERY_PARAM |
+                    ORBIS_BGFT_TASK_OPT_FORCE_UPDATE;
     params.playgoScenarioId = "0";
     params.packageType = LP_UPDATE_PACKAGE_TYPE;
     params.packageSubType = "";
