@@ -4778,9 +4778,9 @@ int main(int argc, char **argv) {
             reap_cover_reload_worker();
             update_focused_banner();
             maybe_request_trending_page();
-            if (anilist_refresh_started && !update_check_started && anilist_mutex) {
-                int catalog_ready = 0;
-                if (SDL_TryLockMutex(anilist_mutex) == 0) {
+            if (anilist_refresh_started && !update_check_started) {
+                int catalog_ready = anilist_mutex ? 0 : 1;
+                if (anilist_mutex && SDL_TryLockMutex(anilist_mutex) == 0) {
                     catalog_ready = !anilist_loading;
                     SDL_UnlockMutex(anilist_mutex);
                 }
