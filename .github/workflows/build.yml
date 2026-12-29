@@ -121,7 +121,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for file in Makefile src/main.c src/font_renderer.c src/font_renderer.h assets/fonts/InterVariable.ttf assets/fonts/OFL.txt sce_sys/icon0.png sce_sys/pic0.png; do
+          for file in Makefile src/main.c src/updater.c src/updater.h src/font_renderer.c src/font_renderer.h assets/fonts/InterVariable.ttf assets/fonts/OFL.txt sce_sys/icon0.png sce_sys/pic0.png; do
             test -s "$file" || { echo "::error file=$file::Required project input is missing or empty"; exit 1; }
           done
 
@@ -180,7 +180,7 @@ jobs:
             echo ""
             echo "- Title: LunaPulse"
             echo "- Title ID: LUNA00001"
-            echo "- Version: 1.00"
+            echo "- Version: 1.01"
             echo "- Toolchain: OpenOrbis ${OO_TOOLCHAIN_VERSION}"
             echo "- Package: build/LunaPulse.pkg"
             echo "- Artifact: LunaPulse-PS4-PKG"
