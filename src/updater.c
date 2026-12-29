@@ -248,6 +248,7 @@ static int install_worker(void *argument)
     void *heap = NULL;
     OrbisBgftTaskProgress progress;
     int duplicate;
+    int completed = 0;
     result = initialize_installer(&heap);
     if (result < 0) {
         set_state(LP_UPDATE_ERROR, result);
@@ -308,12 +309,15 @@ static int install_worker(void *argument)
         g_update.progress_percent = 100;
         g_update.state = LP_UPDATE_INSTALLED;
         g_exit_requested = 1;
+        completed = 1;
         SDL_UnlockMutex(g_update_mutex);
     }
 cleanup:
-    /* Keep BGFT alive until the queued task is complete. The process exits
-       after the service reports the full package transfer. */
-    (void)heap;
+    if (!completed) {
+        sceBgftServiceIntTerm();
+        sceAppInstUtilTerminate();
+        free(heap);
+    }
     return 0;
 }
 
