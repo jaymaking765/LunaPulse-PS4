@@ -21,6 +21,7 @@ typedef struct {
     char release_tag[32];
     char release_commit[48];
     char release_notes[384];
+    char download_url[256];
 } LpUpdateSnapshot;
 
 int lp_updater_init(void);
