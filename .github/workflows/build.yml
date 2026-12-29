@@ -19,7 +19,7 @@ jobs:
     env:
       APP_NAME: LunaPulse
       TITLE_ID: LUNA00001
-      APP_VERSION: "1.00"
+      APP_VERSION: "1.01"
       OO_TOOLCHAIN_VERSION: v0.5.4
 
     steps:
@@ -129,6 +129,7 @@ jobs:
         shell: bash
         env:
           OO_PS4_TOOLCHAIN: ${{ runner.temp }}/OpenOrbisSDK
+          BUILD_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           export PATH="$OO_PS4_TOOLCHAIN/bin/linux:$OO_PS4_TOOLCHAIN:$PATH"
