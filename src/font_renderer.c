@@ -11,7 +11,7 @@
 #define LP_FONT_ATLAS_H 1024
 #define LP_FONT_BASE_PX 96.0f
 #define LP_FONT_FIRST 32
-#define LP_FONT_LAST 126
+#define LP_FONT_LAST 255
 #define LP_FONT_COUNT (LP_FONT_LAST - LP_FONT_FIRST + 1)
 #define LP_FONT_FILE_MAX (4u * 1024u * 1024u)
 #define LP_TEXT_TEXTURE_MAX_WIDTH 2048
@@ -52,44 +52,111 @@ typedef struct {
 
 static LpTextTexture text_cache[LP_TEXT_CACHE_CAPACITY];
 
-static size_t lp_ascii_text(const char *input, char *output, size_t capacity)
+/* Decode one UTF-8 scalar without reading beyond the terminating NUL.
+   Invalid sequences become '?' and always advance by at least one byte. */
+static uint32_t lp_utf8_next(const unsigned char **cursor)
 {
-    size_t used = 0;
-    const unsigned char *p = (const unsigned char *)input;
-    while (*p && used + 1 < capacity) {
-        if (*p < 0x80) {
-            output[used++] = (char)*p++;
-            continue;
-        }
-        if (p[0] == 0xE2 && p[1] && p[2] &&
-            p[1] == 0x98 && p[2] == 0x85) {
-            output[used++] = '*'; p += 3; continue;
-        }
-        if (p[0] == 0xE2 && p[1] && p[2] &&
-            p[1] == 0x99 && (p[2] == 0xA5 || p[2] == 0xA1)) {
-            if (used + 2 >= capacity) break;
-            output[used++] = '<'; output[used++] = '3'; p += 3; continue;
-        }
-        if (p[0] == 0xE2 && p[1] && p[2] &&
-            p[1] == 0x80 && p[2] == 0xA2) {
-            output[used++] = '|'; p += 3; continue;
-        }
-        if (p[0] == 0xE2 && p[1] && p[2] &&
-            p[1] == 0x80 && p[2] == 0x94) {
-            output[used++] = '-'; p += 3; continue;
-        }
-        /* Skip malformed or unsupported UTF-8 without passing continuation
-           bytes to the 7-bit glyph atlas. */
-        if ((*p & 0xE0) == 0xC0 && p[1]) p += 2;
-        else if ((*p & 0xF0) == 0xE0 && p[1] && p[2]) p += 3;
-        else if ((*p & 0xF8) == 0xF0 && p[1] && p[2] && p[3]) p += 4;
-        else ++p;
-        output[used++] = ' ';
+    const unsigned char *p = *cursor;
+    uint32_t cp;
+
+    if (!p || !*p) return 0;
+    if (p[0] < 0x80) {
+        *cursor = p + 1;
+        return p[0];
     }
-    output[used] = '\0';
+    if (p[0] >= 0xC2 && p[0] <= 0xDF && p[1] >= 0x80 && p[1] <= 0xBF) {
+        cp = ((uint32_t)(p[0] & 0x1F) << 6) | (uint32_t)(p[1] & 0x3F);
+        *cursor = p + 2;
+        return cp;
+    }
+    if (p[0] >= 0xE0 && p[0] <= 0xEF &&
+        p[1] >= 0x80 && p[1] <= 0xBF &&
+        p[2] >= 0x80 && p[2] <= 0xBF &&
+        !(p[0] == 0xE0 && p[1] < 0xA0) &&
+        !(p[0] == 0xED && p[1] >= 0xA0)) {
+        cp = ((uint32_t)(p[0] & 0x0F) << 12) |
+             ((uint32_t)(p[1] & 0x3F) << 6) | (uint32_t)(p[2] & 0x3F);
+        *cursor = p + 3;
+        return cp;
+    }
+    if (p[0] >= 0xF0 && p[0] <= 0xF4 &&
+        p[1] >= 0x80 && p[1] <= 0xBF &&
+        p[2] >= 0x80 && p[2] <= 0xBF &&
+        p[3] >= 0x80 && p[3] <= 0xBF &&
+        !(p[0] == 0xF0 && p[1] < 0x90) &&
+        !(p[0] == 0xF4 && p[1] >= 0x90)) {
+        cp = ((uint32_t)(p[0] & 0x07) << 18) |
+             ((uint32_t)(p[1] & 0x3F) << 12) |
+             ((uint32_t)(p[2] & 0x3F) << 6) | (uint32_t)(p[3] & 0x3F);
+        *cursor = p + 4;
+        return cp;
+    }
+
+    *cursor = p + 1;
+    return (uint32_t)'?';
+}
+
+/* InterVariable contains Latin-1 glyphs. Map common typographic punctuation
+   to ASCII equivalents, retain supported accented Latin characters, and use
+   a visible replacement for scripts not present in this bundled font. */
+static uint32_t lp_supported_codepoint(uint32_t cp)
+{
+    switch (cp) {
+    case 0x00A0: return (uint32_t)' ';
+    case 0x2018: case 0x2019: return (uint32_t)'\\'';
+    case 0x201C: case 0x201D: return (uint32_t)'"';
+    case 0x2013: case 0x2014: return (uint32_t)'-';
+    case 0x2022: return (uint32_t)'|';
+    case 0x2026: return (uint32_t)'.';
+    case 0x2605: case 0x2606: return (uint32_t)'*';
+    default: break;
+    }
+    if (cp >= LP_FONT_FIRST && cp <= LP_FONT_LAST) return cp;
+    return (uint32_t)'?';
+}
+
+static size_t lp_append_utf8(char *output, size_t used, size_t capacity,
+                             uint32_t cp)
+{
+    size_t needed = cp < 0x80 ? 1u : (cp < 0x800 ? 2u : 3u);
+    if (used + needed >= capacity) return used;
+    if (needed == 1) {
+        output[used++] = (char)cp;
+    } else if (needed == 2) {
+        output[used++] = (char)(0xC0 | (cp >> 6));
+        output[used++] = (char)(0x80 | (cp & 0x3F));
+    } else {
+        output[used++] = (char)(0xE0 | (cp >> 12));
+        output[used++] = (char)(0x80 | ((cp >> 6) & 0x3F));
+        output[used++] = (char)(0x80 | (cp & 0x3F));
+    }
     return used;
 }
 
+static size_t lp_supported_text(const char *input, char *output, size_t capacity)
+{
+    size_t used = 0;
+    const unsigned char *cursor = (const unsigned char *)input;
+    if (!input || !output || capacity == 0) return 0;
+
+    while (*cursor) {
+        uint32_t cp = lp_utf8_next(&cursor);
+        if (cp == 0x2665 || cp == 0x2661) {
+            if (used + 2 >= capacity) break;
+            output[used++] = '<';
+            output[used++] = '3';
+            continue;
+        }
+        cp = lp_supported_codepoint(cp);
+        {
+            size_t next = lp_append_utf8(output, used, capacity, cp);
+            if (next == used) break;
+            used = next;
+        }
+    }
+    output[used] = '\\0';
+    return used;
+}
 
 static int render_copy_clipped(SDL_Renderer *renderer, SDL_Texture *texture,
                                const SDL_Rect *source,
@@ -305,8 +372,7 @@ static int build_text_texture(SDL_Renderer *renderer, const char *text,
     const unsigned char *cursor = (const unsigned char *)text;
 
     while (*cursor) {
-        unsigned char ch = *cursor++;
-        if (ch < LP_FONT_FIRST || ch > LP_FONT_LAST) ch = '?';
+        uint32_t ch = lp_supported_codepoint(lp_utf8_next(&cursor));
         int advance = lp_pixel_round(
             font_glyphs[ch - LP_FONT_FIRST].advance * factor);
         if (advance > LP_TEXT_TEXTURE_MAX_WIDTH - width) {
@@ -330,10 +396,9 @@ static int build_text_texture(SDL_Renderer *renderer, const char *text,
         int x = 0;
         cursor = (const unsigned char *)text;
         while (*cursor) {
-            unsigned char ch = *cursor++;
+            uint32_t ch = lp_supported_codepoint(lp_utf8_next(&cursor));
             LpGlyph *glyph;
             SDL_Rect destination;
-            if (ch < LP_FONT_FIRST || ch > LP_FONT_LAST) ch = '?';
             if (x >= width) break;
             glyph = &font_glyphs[ch - LP_FONT_FIRST];
             if (glyph->width > 0 && glyph->height > 0) {
@@ -370,10 +435,10 @@ int lp_font_draw(SDL_Renderer *renderer, int x, int y, const char *text,
 {
     float factor;
     size_t text_length;
-    char ascii_text[LP_TEXT_CACHE_TEXT_MAX];
+    char supported_text[LP_TEXT_CACHE_TEXT_MAX];
     if (!font_atlas || !renderer || !text || pixel_size <= 0) return -1;
-    lp_ascii_text(text, ascii_text, sizeof(ascii_text));
-    text = ascii_text;
+    lp_supported_text(text, supported_text, sizeof(supported_text));
+    text = supported_text;
 
     text_length = strlen(text);
     if (renderer == font_renderer && text_length < LP_TEXT_CACHE_TEXT_MAX) {
@@ -428,11 +493,12 @@ int lp_font_draw(SDL_Renderer *renderer, int x, int y, const char *text,
             return -1;
     SDL_SetTextureColorMod(font_atlas, red, green, blue);
 
-    while (*text) {
-        unsigned char ch = (unsigned char)*text++;
+    {
+    const unsigned char *cursor = (const unsigned char *)text;
+    while (*cursor) {
+        uint32_t ch = lp_supported_codepoint(lp_utf8_next(&cursor));
         LpGlyph *glyph;
         SDL_Rect destination;
-        if (ch < LP_FONT_FIRST || ch > LP_FONT_LAST) ch = '?';
         glyph = &font_glyphs[ch - LP_FONT_FIRST];
         if (glyph->width > 0 && glyph->height > 0) {
             destination.x = x + lp_pixel_round((float)glyph->x_offset * factor);
