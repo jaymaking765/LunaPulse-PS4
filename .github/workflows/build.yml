@@ -166,7 +166,10 @@ jobs:
           tag_name: latest
           target_commitish: ${{ github.sha }}
           name: LunaPulse Latest
-          body: Automated PS4 package built from commit ${{ github.sha }}.
+          body: |
+            LunaPulse v${{ env.APP_VERSION }}
+            Build commit: ${{ github.sha }}
+          generate_release_notes: true
           files: build/LunaPulse.pkg
           overwrite_files: true
           fail_on_unmatched_files: true
