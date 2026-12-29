@@ -25,7 +25,6 @@ static SDL_mutex *g_update_mutex;
 static SDL_Thread *g_update_thread;
 static LpUpdateSnapshot g_update;
 static int g_exit_requested;
-static int g_worker_kind; /* 1=check, 2=install */
 
 static void set_state(LpUpdateState state, int error_code)
 {
@@ -303,7 +302,6 @@ static void reap_worker(void)
     if (state == LP_UPDATE_CHECKING || state == LP_UPDATE_INSTALLING) return;
     SDL_WaitThread(g_update_thread, NULL);
     g_update_thread = NULL;
-    g_worker_kind = 0;
 }
 
 void lp_updater_check_async(void)
@@ -324,7 +322,6 @@ void lp_updater_check_async(void)
     }
     g_update_thread = SDL_CreateThread(check_worker, "LunaPulseUpdateCheck", NULL);
     if (!g_update_thread) set_state(LP_UPDATE_ERROR, -106);
-    else g_worker_kind = 1;
 }
 
 void lp_updater_start_install(int confirm_replace)
@@ -346,7 +343,6 @@ void lp_updater_start_install(int confirm_replace)
     g_update_thread = SDL_CreateThread(install_worker, "LunaPulseUpdateInstall",
                                        (void *)(intptr_t)confirm_replace);
     if (!g_update_thread) set_state(LP_UPDATE_ERROR, -107);
-    else g_worker_kind = 2;
 }
 
 void lp_updater_get_snapshot(LpUpdateSnapshot *snapshot)
