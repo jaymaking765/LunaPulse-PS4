@@ -318,7 +318,7 @@ int anilist_fetch_latest_release(char *response, size_t response_capacity,
 
     if (response_size) *response_size = 0;
     if (!response || response_capacity < 2 || !response_size) return -70;
-    response[0] = '\\0';
+    response[0] = '\0';
     result = initialize_http();
     if (result < 0) return result;
 
