@@ -165,7 +165,7 @@ jobs:
         with:
           tag_name: latest
           target_commitish: ${{ github.sha }}
-          name: LunaPulse Latest
+          name: LunaPulse v${{ env.APP_VERSION }}
           body: |
             LunaPulse v${{ env.APP_VERSION }}
             Build commit: ${{ github.sha }}
