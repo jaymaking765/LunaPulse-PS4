@@ -2591,12 +2591,22 @@ static void draw_ui(SDL_Renderer *renderer) {
     int home_catalog_ready = 0;
     int home_season_ready = 0;
     int home_schedule_ready = 0;
+    lp_boot_log("DRAW_UI TRACE: before decode budget reset");
     cover_decode_budget = 1;
+    lp_boot_log("DRAW_UI TRACE: after decode budget reset");
+    {
+        char state[112];
+        snprintf(state, sizeof(state),
+                 "DRAW_UI TRACE: scene=%d settings=%d nav=%d",
+                 scene, settings_open, selected_nav);
+        lp_boot_log(state);
+    }
 
-    if (scene == LP_SCENE_PROFILE_PICKER) { draw_profile_picker(renderer); draw_fps_overlay(renderer); return; }
-    if (scene == LP_SCENE_PLAYER) { draw_player(renderer); draw_fps_overlay(renderer); return; }
-    if (settings_open) { draw_settings(renderer); draw_fps_overlay(renderer); return; }
+    if (scene == LP_SCENE_PROFILE_PICKER) { lp_boot_log("DRAW_UI TRACE: profile picker branch"); draw_profile_picker(renderer); draw_fps_overlay(renderer); return; }
+    if (scene == LP_SCENE_PLAYER) { lp_boot_log("DRAW_UI TRACE: player branch"); draw_player(renderer); draw_fps_overlay(renderer); return; }
+    if (settings_open) { lp_boot_log("DRAW_UI TRACE: settings branch"); draw_settings(renderer); draw_fps_overlay(renderer); return; }
 
+    lp_boot_log("DRAW_UI TRACE: before AniList mutex check");
     if (anilist_mutex) {
         lp_boot_log("DRAW_UI: waiting for initial AniList snapshot lock");
         if (SDL_LockMutex(anilist_mutex) == 0) {
