@@ -171,6 +171,8 @@ static int pad_state_initialized = 0;
 static FILE *lp_log_file = NULL;
 static char lp_log_path[1024];
 static SDL_mutex *boot_log_mutex = NULL;
+static SDL_atomic_t boot_log_lock_timeouts;
+#define LP_BOOT_LOG_LOCK_RETRIES 50
 
 #define LP_PANEL_CACHE_CAPACITY 64
 typedef struct {
@@ -445,24 +447,39 @@ static const char *lp_log_priority_name(SDL_LogPriority priority) {
     }
 }
 
+static int lp_boot_log_try_lock(void) {
+    if (!boot_log_mutex) return 1;
+    for (int attempt = 0; attempt < LP_BOOT_LOG_LOCK_RETRIES; ++attempt) {
+        if (SDL_TryLockMutex(boot_log_mutex) == 0) return 1;
+        SDL_Delay(1);
+    }
+    SDL_AtomicAdd(&boot_log_lock_timeouts, 1);
+    return 0;
+}
+
 static void lp_log_output(void *userdata, int category,
                           SDL_LogPriority priority, const char *message) {
     FILE *file = (FILE *)userdata;
     if (!file || !message) return;
-    if (boot_log_mutex) SDL_LockMutex(boot_log_mutex);
-    fprintf(file, "[%10u ms] [%s] [cat:%d] %s\n",
+    if (!lp_boot_log_try_lock()) {
+        fprintf(stderr, "LunaPulse: diagnostic log mutex timeout (SDL log)\\n");
+        return;
+    }
+    fprintf(file, "[%10u ms] [%s] [cat:%d] %s\\n",
             (unsigned int)SDL_GetTicks(),
             lp_log_priority_name(priority), category, message);
     fflush(file);
     if (boot_log_mutex) SDL_UnlockMutex(boot_log_mutex);
 }
+
 void lp_boot_log(const char *step) {
     if (!lp_log_file || !step) return;
-    /* Do not silently drop checkpoints: missing lines made the crash location
-       ambiguous during concurrent worker/render logging. The mutex is held
-       only while writing one short, flushed line. */
-    if (boot_log_mutex) SDL_LockMutex(boot_log_mutex);
-    fprintf(lp_log_file, "BOOT: %s\n", step);
+    if (!lp_boot_log_try_lock()) {
+        fprintf(stderr, "LunaPulse: diagnostic log mutex timeout at: %.160s\\n",
+                step);
+        return;
+    }
+    fprintf(lp_log_file, "BOOT: %s\\n", step);
     fflush(lp_log_file);
     if (boot_log_mutex) SDL_UnlockMutex(boot_log_mutex);
 }
