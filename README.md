@@ -6,7 +6,6 @@ LunaPulse is a **native PS4 homebrew application** for jailbroken PS4 systems. T
 
 - Keep the PS4 runtime native. AniList is a metadata service only.
 - Do not add browser or webview runtime dependencies.
-- Keep network requests off the render/input thread.
 - Bound network response sizes and validate parsed data before it reaches UI code.
 - Treat missing network access, malformed API responses, and unavailable artwork as normal recoverable states.
 - Persist user data locally and handle missing/corrupt save files without crashing.
@@ -20,17 +19,19 @@ The current native application uses SDL2, OpenOrbis DualShock 4 input (including
 
 The Home screen uses a 1920x1080 native layout with the electric-blue crescent/play mark, centered navigation, a full-width hero, three elevated quick-access cards, trending and seasonal poster rows, and a controller legend at the bottom safe area. Browse uses a twelve-title, five-column grid, and Schedule shows AniList airing times for the next seven days. The native worker requests trending, current-season popular titles, and airings when the app launches; Triangle or R retries the request. It downloads up to twelve covers from each catalog and a hero image (falling back to the first trending cover if no banner exists). Compressed images stay in bounded RAM buffers, are downscaled before texture creation, and are never written to disk. Text and reusable panel surfaces are cached as SDL textures, and unchanged screens are not redrawn. The AniList transport retains platform certificate verification.
 
-Community displays clearly marked local sample posts, a local Following empty state, and locally persisted upvotes; it is not connected to a community service. Profile selection uses three local profile slots. Settings persist playback preferences, notification state, AniList enablement, community votes, and a custom manifest URL as JSON at `/data/LunaPulse/config.json`, with SDL's per-title preference directory as a write fallback. The manifest URL is stored as a preference; no update service currently consumes it. Settings also provide a clear-artwork action. Notifications are an on-screen preview of the fetched AniList airing schedule, not system push alerts. The Player screen scans `/data/LunaPulse/videos`, `/mnt/usb0`, and `/mnt/usb1` for MP4/M4V files and displays a native HUD preview, but does not play video: this SDK checkout has no documented AvPlayer ABI or linkable AvPlayer library. Playback settings therefore persist as preferences but do not alter active playback. Pixel-for-pixel comparison against the supplied design still requires a runnable PS4 build or renderer screenshot.
+Community displays clearly marked local sample posts, a local Following empty state, and locally persisted upvotes; it is not connected to a community service. Profile selection uses three local profile slots. Settings persist playback preferences, notification state, AniList enablement, community votes, and a custom manifest URL as JSON at `/data/LunaPulse/config.json`, with SDL's per-title preference directory as a write fallback. The custom manifest URL setting is currently retained for compatibility but is not consumed by the native updater; GitHub Releases are the active update source. Settings also provide a clear-artwork action. Notifications are an on-screen preview of the fetched AniList airing schedule, not system push alerts. The Player screen currently provides a local MP4/M4V file-list and HUD preview only; video playback is intentionally deferred. Playback settings therefore persist as preferences but do not alter active playback. Pixel-for-pixel comparison against the supplied design still requires a runnable PS4 build or renderer screenshot.
 
 Startup writes flushed stage breadcrumbs to `/data/LunaPulse/boot.log` before and during SDL initialization. The optional DualShock 4 setup accepts already-initialized service results where the SDK defines them, verifies the active user before opening a pad, and leaves SDL event input available if any controller step fails. AniList workers only download and parse bounded response/artwork data; SDL surfaces and textures are created on the main render thread.
 
 ## Build requirements
 
+The current package workflow uses OpenOrbis PS4 Toolchain v0.5.4 and LibOrbisPkg. It runs host-side parser tests before compiling and validating the PS4 package. CI success confirms compilation and package structure, not physical-console stability.
+
 GitHub Actions installs OpenOrbis and LibOrbisPkg, runs host-side parser tests, compiles the native executable, packages the PS4 application, and validates the resulting package structure. On each push to `main`, it also creates or updates the `latest` GitHub Release with the uncompressed `LunaPulse.pkg`; the existing workflow artifact upload remains available.
 
 - Application: LunaPulse
 - Title ID: LUNA00001
-- Version: 1.00
+- Version: 1.01
 - Runtime: native SDL2
 - Controller: DualShock 4 via OpenOrbis Pad APIs
 - Metadata: public AniList GraphQL API via native PS4 HTTPS APIs
@@ -48,7 +49,7 @@ Do not assume a generated PKG is safe merely because CI passed. An earlier build
 - `sce_sys/`: PS4 package artwork
 - `Makefile`: OpenOrbis build and packaging rules
 
-The legacy `web/` frontend has been removed from the repository. It was never intended to be part of the PS4 runtime. The local watchlist persists up to 256 unique AniList media IDs, so saved titles remain associated with the correct anime when catalog ordering changes. Older watchlist save formats are migrated when loaded.
+There is no browser, WebView, HTML, CSS, or JavaScript frontend in this repository; the PS4 runtime is native SDL2. The local watchlist persists up to 256 unique AniList media IDs, so saved titles remain associated with the correct anime when catalog ordering changes. Older watchlist save formats are migrated when loaded.
 
 ## Native image decoding
 
