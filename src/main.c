@@ -941,15 +941,13 @@ static int publish_downloaded_cover(const char *url, size_t slot,
         return result ? result : -3;
     }
 
-    /* Transfer only the exact payload to the render thread; no filesystem cache. */
-    owned_buffer = (uint8_t *)malloc(image_size);
-    if (!owned_buffer) {
-        free(transfer_buffer);
-        lp_boot_log("ARTWORK: exact-size RAM handoff allocation failed");
-        return -4;
-    }
-    memcpy(owned_buffer, transfer_buffer, image_size);
-    free(transfer_buffer);
+    /* Shrink the transfer allocation in place for the render-thread handoff.
+       If realloc cannot shrink it, keep the original valid allocation rather
+       than allocating a second full image buffer and copying the payload. */
+    owned_buffer = (uint8_t *)realloc(transfer_buffer, image_size);
+    if (!owned_buffer)
+        owned_buffer = transfer_buffer;
+    transfer_buffer = NULL;
 
     if (SDL_LockMutex(anilist_mutex) != 0) {
         free(owned_buffer);
