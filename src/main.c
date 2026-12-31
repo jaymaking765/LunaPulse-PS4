@@ -623,20 +623,6 @@ static int render_copy_clipped(SDL_Renderer *renderer, SDL_Texture *texture,
     return SDL_RenderCopy(renderer, texture, &source_rect, &clipped);
 }
 
-static int text_pixel_size(int scale) {
-    if (scale >= 4) return 48;
-    if (scale >= 2) return 26;
-    return 18;
-}
-
-static void draw_text(SDL_Renderer *renderer, int x, int y,
-                      const char *text, int scale,
-                      Uint8 red, Uint8 green, Uint8 blue) {
-    if (!renderer || !text) return;
-    (void)lp_font_draw(renderer, x, y, text, text_pixel_size(scale),
-                       red, green, blue);
-}
-
 static void draw_outline(SDL_Renderer *renderer, int x, int y, int w, int h,
                          Uint8 red, Uint8 green, Uint8 blue) {
     SDL_Rect rect = { x, y, w, h };
@@ -1969,69 +1955,7 @@ static void panel(SDL_Renderer *r, int x, int y, int w, int h,
     for (size_t i = 0; i < LP_PANEL_CACHE_CAPACITY; ++i) {
         if (panel_cache[i].texture &&
             panel_cache[i].width == w && panel_cache[i].height == h &&
-            panel_cache[i].red == red && panel_cache[i].green == green &&
-            panel_cache[i].blue == blue) {
-            entry = &panel_cache[i];
-            break;
-        }
-        if (!panel_cache[i].texture) oldest = &panel_cache[i];
-        else if (oldest->texture &&
-                 (int32_t)(panel_cache[i].last_used - oldest->last_used) < 0)
-            oldest = &panel_cache[i];
-    }
-
-    if (!entry) {
-        SDL_Surface *surface;
-        SDL_Renderer *surface_renderer;
-        entry = oldest;
-        if (entry->texture) SDL_DestroyTexture(entry->texture);
-        memset(entry, 0, sizeof(*entry));
-        surface = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32,
-                                                  SDL_PIXELFORMAT_RGBA32);
-        if (!surface) {
-            rounded_fill(r, x, y, w, h, red, green, blue, 14);
-            return;
-        }
-        surface_renderer = SDL_CreateSoftwareRenderer(surface);
-        if (!surface_renderer) {
-            SDL_FreeSurface(surface);
-            rounded_fill(r, x, y, w, h, red, green, blue, 14);
-            return;
-        }
-        SDL_FillRect(surface, NULL, SDL_MapRGBA(surface->format, 0, 0, 0, 0));
-        rounded_fill(surface_renderer, 0, 0, w, h, red, green, blue, 14);
-        SDL_SetRenderDrawColor(surface_renderer, 35, 42, 54, 255);
-        SDL_RenderDrawLine(surface_renderer, 14, 0, w - 15, 0);
-        SDL_SetRenderDrawColor(surface_renderer, 27, 33, 43, 255);
-        SDL_RenderDrawLine(surface_renderer, 14, h - 1, w - 15, h - 1);
-        SDL_RenderPresent(surface_renderer);
-        entry->texture = SDL_CreateTextureFromSurface(r, surface);
-        SDL_DestroyRenderer(surface_renderer);
-        SDL_FreeSurface(surface);
-        if (!entry->texture) {
-            rounded_fill(r, x, y, w, h, red, green, blue, 14);
-            return;
-        }
-        SDL_SetTextureBlendMode(entry->texture, SDL_BLENDMODE_BLEND);
-        entry->width = w;
-        entry->height = h;
-        entry->red = red;
-        entry->green = green;
-        entry->blue = blue;
-    }
-    entry->last_used = ++panel_cache_clock;
-    (void)render_copy_clipped(r, entry->texture, NULL, &destination);
-}
-
-
-static void toggle_setting(int index, int direction) {
-    int step = direction < 0 ? -1 : 1;
-    switch (index) {
-        case 0: autoplay_enabled = !autoplay_enabled; break;
-        case 1: skip_intro_enabled = !skip_intro_enabled; break;
-        case 2: hdr_enabled = !hdr_enabled; break;
-        case 3: notifications_enabled = !notifications_enabled; break;
-        case 4: anilist_enabled = !anilist_enabled; if (anilist_enabled) request_anilist_refresh(); break;
+            panel_cache[i].red =st_anilist_refresh(); break;
         case 5: accent_color_index = (accent_color_index + step + 6) % 6; apply_theme_colors(); break;
         case 6: background_theme_index = (background_theme_index + step + 4) % 4; apply_theme_colors(); break;
         case 7:
@@ -3747,7 +3671,7 @@ static int stick_axis(uint8_t value) {
 }
 
 static int user_service_already_initialized(int result) {
-    if (result == ORBIS_USER_SERVICE_ERROR_ALREADY_INITIALIZED) return 1;
+    if (result == (int)ORBIS_USER_SERVICE_ERROR_ALREADY_INITIALIZED) return 1;
 #ifdef SCE_USER_SERVICE_ERROR_ALREADY_INITIALIZED
     if (result == SCE_USER_SERVICE_ERROR_ALREADY_INITIALIZED) return 1;
 #endif
