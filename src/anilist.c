@@ -373,19 +373,19 @@ static int fetch_latest_release_impl(char *response, size_t response_capacity,
         int received = sceHttpReadData(request_id, chunk, sizeof(chunk));
         if (received < 0) {
             close_request(request_id, connection_id, template_id);
-            response[0] = '\\0';
+            response[0] = '\0';
             return -77;
         }
         if (received == 0) break;
         if ((size_t)received > response_capacity - used - 1) {
             close_request(request_id, connection_id, template_id);
-            response[0] = '\\0';
+            response[0] = '\0';
             return -78;
         }
         memcpy(response + used, chunk, (size_t)received);
         used += (size_t)received;
     }
-    response[used] = '\\0';
+    response[used] = '\0';
     *response_size = used;
     close_request(request_id, connection_id, template_id);
     return 0;
