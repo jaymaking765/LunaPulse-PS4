@@ -456,18 +456,14 @@ static void lp_log_output(void *userdata, int category,
 }
 
 void lp_boot_log(const char *step) {
-    int locked = 0;
     if (!lp_log_file || !step) return;
-    /* Diagnostics must never stall the render thread. The AniList worker can
-       be writing a checkpoint at the same time as the first frame; use a
-       non-blocking lock and drop only that diagnostic line when busy. */
-    if (boot_log_mutex) {
-        if (SDL_TryLockMutex(boot_log_mutex) != 0) return;
-        locked = 1;
-    }
-    fprintf(lp_log_file, "BOOT: %s\n", step);
+    /* Do not silently drop checkpoints: missing lines made the crash location
+       ambiguous during concurrent worker/render logging. The mutex is held
+       only while writing one short, flushed line. */
+    if (boot_log_mutex) SDL_LockMutex(boot_log_mutex);
+    fprintf(lp_log_file, "BOOT: %s\\n", step);
     fflush(lp_log_file);
-    if (locked) SDL_UnlockMutex(boot_log_mutex);
+    if (boot_log_mutex) SDL_UnlockMutex(boot_log_mutex);
 }
 
 static void lp_boot_log_close(void) {
@@ -2587,16 +2583,37 @@ static void draw_fps_overlay(SDL_Renderer *renderer) {
 static int detail_media_episode_count(const AnilistMedia *media);
 
 static void draw_ui(SDL_Renderer *renderer) {
-    lp_boot_log("DRAW_UI: entered");
+    lp_boot_log("DRAW_UI ENTRY 01: function entered");
     int home_catalog_ready = 0;
+    lp_boot_log("DRAW_UI ENTRY 02: first local initialized");
     int home_season_ready = 0;
+    lp_boot_log("DRAW_UI ENTRY 03: second local initialized");
     int home_schedule_ready = 0;
+    lp_boot_log("DRAW_UI ENTRY 04: third local initialized");
+    lp_boot_log("DRAW_UI ENTRY 05: before decode budget write");
     cover_decode_budget = 1;
+    lp_boot_log("DRAW_UI ENTRY 06: after decode budget write");
+    {
+        char state[112];
+        lp_boot_log("DRAW_UI ENTRY 07: before state snapshot formatting");
+        int current_scene = scene;
+        int current_settings = settings_open;
+        int current_nav = selected_nav;
+        lp_boot_log("DRAW_UI ENTRY 08: state values copied");
+        snprintf(state, sizeof(state),
+                 "DRAW_UI STATE: scene=%d settings=%d nav=%d",
+                 current_scene, current_settings, current_nav);
+        lp_boot_log("DRAW_UI ENTRY 09: state formatting returned");
+        lp_boot_log(state);
+        lp_boot_log("DRAW_UI ENTRY 10: state logged");
+    }
+    lp_boot_log("DRAW_UI ENTRY 11: before scene branch selection");
 
-    if (scene == LP_SCENE_PROFILE_PICKER) { draw_profile_picker(renderer); draw_fps_overlay(renderer); return; }
-    if (scene == LP_SCENE_PLAYER) { draw_player(renderer); draw_fps_overlay(renderer); return; }
-    if (settings_open) { draw_settings(renderer); draw_fps_overlay(renderer); return; }
+    if (scene == LP_SCENE_PROFILE_PICKER) { lp_boot_log("DRAW_UI TRACE: profile picker branch"); draw_profile_picker(renderer); draw_fps_overlay(renderer); return; }
+    if (scene == LP_SCENE_PLAYER) { lp_boot_log("DRAW_UI TRACE: player branch"); draw_player(renderer); draw_fps_overlay(renderer); return; }
+    if (settings_open) { lp_boot_log("DRAW_UI TRACE: settings branch"); draw_settings(renderer); draw_fps_overlay(renderer); return; }
 
+    lp_boot_log("DRAW_UI TRACE: before AniList mutex check");
     if (anilist_mutex) {
         lp_boot_log("DRAW_UI: waiting for initial AniList snapshot lock");
         if (SDL_LockMutex(anilist_mutex) == 0) {
