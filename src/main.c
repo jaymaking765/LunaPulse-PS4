@@ -1239,7 +1239,8 @@ static int anilist_worker(void *unused) {
         }
         return 0;
     }
-    SDL_Log("AniList worker: started");
+    /* Keep SDL's process-wide log callback on the render thread. Worker
+       progress is recorded through the serialized boot logger above. */
     lp_boot_log("WORKER: initializing checked HTTPS modules");
     result = anilist_network_init();
     if (result == 0) {
@@ -1293,7 +1294,6 @@ static int anilist_worker(void *unused) {
     SDL_UnlockMutex(anilist_mutex);
     free(data);
     lp_boot_log("WORKER: finished");
-    SDL_Log("AniList worker: finished");
     return 0;
 }
 
