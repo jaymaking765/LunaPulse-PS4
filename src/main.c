@@ -4730,7 +4730,10 @@ int main(int argc, char **argv) {
                     SDL_UnlockMutex(anilist_mutex);
                 }
                 if (catalog_ready) {
-                    lp_updater_check_async();
+                    /* Diagnostic isolation: do not start the automatic
+                       updater worker after AniList completes. Manual update
+                       checks remain available through the UI. */
+                    lp_boot_log("DIAGNOSTIC: automatic updater check skipped");
                     update_check_started = 1;
                 }
             }
