@@ -462,10 +462,10 @@ static void lp_log_output(void *userdata, int category,
     FILE *file = (FILE *)userdata;
     if (!file || !message) return;
     if (!lp_boot_log_try_lock()) {
-        fprintf(stderr, "LunaPulse: diagnostic log mutex timeout (SDL log)\\n");
+        fprintf(stderr, "LunaPulse: diagnostic log mutex timeout (SDL log)\n");
         return;
     }
-    fprintf(file, "[%10u ms] [%s] [cat:%d] %s\\n",
+    fprintf(file, "[%10u ms] [%s] [cat:%d] %s\n",
             (unsigned int)SDL_GetTicks(),
             lp_log_priority_name(priority), category, message);
     fflush(file);
@@ -475,11 +475,11 @@ static void lp_log_output(void *userdata, int category,
 void lp_boot_log(const char *step) {
     if (!lp_log_file || !step) return;
     if (!lp_boot_log_try_lock()) {
-        fprintf(stderr, "LunaPulse: diagnostic log mutex timeout at: %.160s\\n",
+        fprintf(stderr, "LunaPulse: diagnostic log mutex timeout at: %.160s\n",
                 step);
         return;
     }
-    fprintf(lp_log_file, "BOOT: %s\\n", step);
+    fprintf(lp_log_file, "BOOT: %s\n", step);
     fflush(lp_log_file);
     if (boot_log_mutex) SDL_UnlockMutex(boot_log_mutex);
 }
@@ -506,7 +506,7 @@ static void lp_boot_log_init(void) {
     /* Preserve the previous launch log before opening a fresh session. */
     if (rename("/data/LunaPulse/boot.log",
                "/data/LunaPulse/boot.prev.log") != 0 && errno != ENOENT) {
-        fprintf(stderr, "LunaPulse: previous boot log could not be preserved: errno=%d\\n",
+        fprintf(stderr, "LunaPulse: previous boot log could not be preserved: errno=%d\n",
                 errno);
     }
     lp_log_file = fopen("/data/LunaPulse/boot.log", "wb");
