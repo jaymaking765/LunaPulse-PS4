@@ -1263,23 +1263,13 @@ static int anilist_worker(void *unused) {
             (unsigned int)schedule_count);
     lp_boot_log("WORKER: catalog state published");
 
-    if (result == 0) {
-        for (size_t i = 0; i < parsed_count && i < ANILIST_INITIAL_RESULT_CAP; ++i)
-            (void)publish_media_cover(&data->trending[i], i,
-                                      "TRENDING", i, LP_COVER_MAX_BYTES);
-        for (size_t i = 0; i < season_count && i < ANILIST_SEASONAL_CAP; ++i)
-            (void)publish_media_cover(&data->seasonal[i],
-                                      ANILIST_RESULT_CAP + i, "SEASONAL", i,
-                                      LP_COVER_MAX_BYTES);
-        if (parsed_count > 0) {
-            const char *hero = data->trending[0].banner_url[0]
-                ? data->trending[0].banner_url : data->trending[0].cover_url;
-            (void)publish_downloaded_cover(hero, ANILIST_HERO_SLOT, "HERO", 0, 0,
-                                          data->trending[0].banner_url[0]
-                                              ? ANILIST_BANNER_MAX_BYTES
-                                              : LP_COVER_MAX_BYTES);
-        }
-    }
+    /* Do not download every poster during startup. The catalog is already
+       published, and draw_cached_cover() requests a poster only when its slot
+       is actually needed. update_focused_banner() independently fetches the
+       focused title's banner. This avoids a burst of up to 49 sequential HTTPS
+       requests immediately after the first frame, reducing startup network and
+       memory pressure while preserving RAM-only artwork handling. */
+
     if (SDL_LockMutex(anilist_mutex) != 0) {
         lp_boot_log("WORKER: failed to lock catalog mutex at completion");
         free(data);
