@@ -1,5 +1,7 @@
 #include "anilist.h"
 
+#include <SDL.h>
+
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -25,6 +27,10 @@ extern void lp_boot_log(const char *step);
 static int net_pool_id = -1;
 static int ssl_context_id = -1;
 static int http_context_id = -1;
+/* The PS4 HTTP subsystem/context is shared by catalog, artwork, and updater
+   workers. Serialize complete requests so worker overlap cannot race the
+   platform HTTP context or its request lifecycle. */
+static SDL_mutex *http_request_mutex;
 
 /* Keep the query compact enough for build_catalog_payload's fixed buffer.
    All three catalog groups return the same complete media metadata so Home,
@@ -118,10 +124,18 @@ static int initialize_http(void)
 
 int anilist_network_init(void)
 {
-    return initialize_http();
+    int result;
+    if (!http_request_mutex) {
+        http_request_mutex = SDL_CreateMutex();
+        if (!http_request_mutex) return -80;
+    }
+    if (SDL_LockMutex(http_request_mutex) != 0) return -81;
+    result = initialize_http();
+    SDL_UnlockMutex(http_request_mutex);
+    return result;
 }
 
-int anilist_fetch_catalog(char *response, size_t response_capacity,
+static int fetch_catalog_impl(char *response, size_t response_capacity,
                           size_t *response_size)
 {
     int result, template_id = -1, connection_id = -1, request_id = -1;
@@ -215,7 +229,7 @@ int anilist_fetch_catalog(char *response, size_t response_capacity,
 /* Fetch one additional trending page on demand. This deliberately uses the
    same checked OpenOrbis HTTP stack as the initial catalog request. The caller
    owns the response buffer; no catalog or artwork data is written to storage. */
-int anilist_fetch_trending_page(int page, char *response,
+static int fetch_trending_page_impl(int page, char *response,
                                 size_t response_capacity,
                                 size_t *response_size)
 {
@@ -306,7 +320,7 @@ int anilist_fetch_trending_page(int page, char *response,
 /* Read release metadata from the official LunaPulse GitHub repository. This
    uses the same checked HTTPS client as AniList and never writes metadata to
    the PS4 filesystem. */
-int anilist_fetch_latest_release(char *response, size_t response_capacity,
+static int fetch_latest_release_impl(char *response, size_t response_capacity,
                                  size_t *response_size)
 {
     static const char url[] =
@@ -396,7 +410,7 @@ static int valid_cover_url(const char *url)
     return i > sizeof(prefix) - 1 && i < 240;
 }
 
-int anilist_fetch_cover(const char *url, uint8_t *image,
+static int fetch_cover_impl(const char *url, uint8_t *image,
                         size_t image_capacity, size_t *image_size)
 {
     int result, template_id = -1, connection_id = -1, request_id = -1;
@@ -492,4 +506,56 @@ int anilist_fetch_cover(const char *url, uint8_t *image,
 
     *image_size = used;
     return 0;
+}
+
+
+/* Public network entry points all pass through one mutex. Each implementation
+   owns its complete HTTP request lifecycle while holding this lock. */
+static int lock_http_request(void)
+{
+    if (!http_request_mutex) return -80;
+    return SDL_LockMutex(http_request_mutex) == 0 ? 0 : -81;
+}
+
+int anilist_fetch_catalog(char *response, size_t response_capacity,
+                          size_t *response_size)
+{
+    int result = lock_http_request();
+    if (result < 0) return result;
+    result = fetch_catalog_impl(response, response_capacity, response_size);
+    SDL_UnlockMutex(http_request_mutex);
+    return result;
+}
+
+int anilist_fetch_trending_page(int page, char *response,
+                                size_t response_capacity,
+                                size_t *response_size)
+{
+    int result = lock_http_request();
+    if (result < 0) return result;
+    result = fetch_trending_page_impl(page, response, response_capacity,
+                                      response_size);
+    SDL_UnlockMutex(http_request_mutex);
+    return result;
+}
+
+int anilist_fetch_latest_release(char *response, size_t response_capacity,
+                                 size_t *response_size)
+{
+    int result = lock_http_request();
+    if (result < 0) return result;
+    result = fetch_latest_release_impl(response, response_capacity,
+                                       response_size);
+    SDL_UnlockMutex(http_request_mutex);
+    return result;
+}
+
+int anilist_fetch_cover(const char *url, uint8_t *image,
+                        size_t image_capacity, size_t *image_size)
+{
+    int result = lock_http_request();
+    if (result < 0) return result;
+    result = fetch_cover_impl(url, image, image_capacity, image_size);
+    SDL_UnlockMutex(http_request_mutex);
+    return result;
 }
