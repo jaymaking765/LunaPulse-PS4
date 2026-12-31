@@ -1946,16 +1946,14 @@ static void draw_pill(SDL_Renderer *r, int x, int y, int w, int h,
     draw_rounded_rect(r, x, y, w, h, red, green, blue, h / 2);
 }
 
-static void panel(SDL_Renderer *r, int x, int y, int w, int h,
-                  Uint8 red, Uint8 green, Uint8 blue) {
-    LpPanelTexture *entry = NULL;
-    LpPanelTexture *oldest = &panel_cache[0];
-    SDL_Rect destination = {x, y, w, h};
-
-    for (size_t i = 0; i < LP_PANEL_CACHE_CAPACITY; ++i) {
-        if (panel_cache[i].texture &&
-            panel_cache[i].width == w && panel_cache[i].height == h &&
-            panel_cache[i].red =st_anilist_refresh(); break;
+static void toggle_setting(int index, int direction) {
+    int step = direction < 0 ? -1 : 1;
+    switch (index) {
+        case 0: autoplay_enabled = !autoplay_enabled; break;
+        case 1: skip_intro_enabled = !skip_intro_enabled; break;
+        case 2: hdr_enabled = !hdr_enabled; break;
+        case 3: notifications_enabled = !notifications_enabled; break;
+        case 4: anilist_enabled = !anilist_enabled; if (anilist_enabled) request_anilist_refresh(); break;
         case 5: accent_color_index = (accent_color_index + step + 6) % 6; apply_theme_colors(); break;
         case 6: background_theme_index = (background_theme_index + step + 4) % 4; apply_theme_colors(); break;
         case 7:
