@@ -1272,9 +1272,8 @@ static int anilist_worker(void *unused) {
     anilist_error = result;
     ++anilist_revision;
     SDL_UnlockMutex(anilist_mutex);
-    SDL_Log("AniList catalog published: result=%d trending=%u seasonal=%u schedule=%u",
-            result, (unsigned int)parsed_count, (unsigned int)season_count,
-            (unsigned int)schedule_count);
+    /* Worker threads must not invoke SDL logging: its process-wide output
+       callback is shared with the render thread. */
     lp_boot_log("WORKER: catalog state published");
 
     /* Do not download every poster during startup. The catalog is already
