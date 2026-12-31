@@ -58,6 +58,7 @@ static Uint8 accent_r = 0, accent_g = 168, accent_b = 255;
 static Uint8 background_r = 11, background_g = 13, background_b = 18;
 static int notifications_open = 0;
 static int update_check_started = 0;
+static int update_prompt_shown = 0;
 static int community_tab = 0;
 static int community_votes[3] = {0, 0, 0};
 static int scene = 0;
@@ -4697,6 +4698,16 @@ int main(int argc, char **argv) {
                 if (catalog_ready) {
                     lp_updater_check_async();
                     update_check_started = 1;
+                }
+            }
+            /* Present the update prompt automatically once per session.
+               Closing Notifications with Circle/Escape is the Later action. */
+            if (!update_prompt_shown) {
+                LpUpdateSnapshot update_snapshot;
+                lp_updater_get_snapshot(&update_snapshot);
+                if (update_snapshot.state == LP_UPDATE_AVAILABLE) {
+                    notifications_open = 1;
+                    update_prompt_shown = 1;
                 }
             }
             if (!updater_exit_seen && lp_updater_should_exit()) {
