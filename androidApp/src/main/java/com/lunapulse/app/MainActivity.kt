@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -128,7 +129,7 @@ private fun HomeContent(destination: Destination, modifier: Modifier = Modifier)
             }
         } else {
             Box(
-                modifier = Modifier.fillMaxWidth().weight(1f)
+                modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp)
                     .background(CardSurface, RoundedCornerShape(20.dp)).padding(24.dp),
                 contentAlignment = Alignment.Center
             ) { Text("$destination is being built", color = MutedText, fontSize = 18.sp) }
