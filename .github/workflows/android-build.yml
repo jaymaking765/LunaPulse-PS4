@@ -39,10 +39,7 @@ jobs:
         with:
           # Explicit packages avoid the deprecated legacy "tools" package
           # that setup-android otherwise attempts to resolve on some runners.
-          packages: |
-            platform-tools
-            platforms;android-36
-            build-tools;36.0.0
+          packages: platform-tools platforms;android-36 build-tools;36.0.0
           accept-android-sdk-licenses: true
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
