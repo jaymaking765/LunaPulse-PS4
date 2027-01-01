@@ -25,7 +25,9 @@ permissions:
 
 jobs:
   android-debug:
-    runs-on: ubuntu-latest
+    # Keep the emulator on the stable LTS image; ubuntu-latest has moved to 26.04,
+    # where the emulator runner failed to expose emulator-5554 to adb.
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out source
         uses: actions/checkout@v4
