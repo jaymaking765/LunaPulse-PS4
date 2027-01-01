@@ -37,9 +37,9 @@ object AniListRepository {
 
     suspend fun search(query: String): List<Anime> = request(
         """
-        query (${': String) {
+        query {
           Page(perPage: 20) {
-            media(type: ANIME, search: $search, sort: SEARCH_MATCH, isAdult: false) {
+            media(type: ANIME, search: ${JSONObject.quote(query)}, sort: SEARCH_MATCH, isAdult: false) {
               id
               title { romaji english }
               coverImage { large }
@@ -50,11 +50,10 @@ object AniListRepository {
             }
           }
         }
-        """.trimIndent(),
-        query
+        """.trimIndent()
     )
 
-    private suspend fun request(graphql: String, search: String? = null): List<Anime> {
+    private suspend fun request(graphql: String): List<Anime> {
         val connection = (URL(ENDPOINT).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 10_000
@@ -65,7 +64,6 @@ object AniListRepository {
         }
         try {
             val body = JSONObject().put("query", graphql)
-            if (search != null) body.put("variables", JSONObject().put("search", search))
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
