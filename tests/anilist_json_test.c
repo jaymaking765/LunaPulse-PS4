@@ -77,6 +77,7 @@ static void test_unicode_escapes(void)
     assert(count == 1);
     assert(strcmp(out[0].romaji, "\xE3\x82\xA2\xE3\x83\x8B\xE3\x83\xA1") == 0);
     assert(strcmp(out[0].english, "\xF0\x9F\x98\x80") == 0);
+    assert(strcmp(out[0].description, "\xE3\x82\xA2") == 0);
 }
 
 static void test_embedded_nul_text(void)
