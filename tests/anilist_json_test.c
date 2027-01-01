@@ -65,6 +65,20 @@ static void test_unknown_episode_count(void)
     assert(out[1].episodes == 0);
 }
 
+static void test_unicode_escapes(void)
+{
+    const char *json =
+        "{\"data\":{\"Page\":{\"media\":["
+        "{\"id\":90,\"title\":{\"romaji\":\"\\u30a2\\u30cb\\u30e1\","
+        "\"english\":\"\\uD83D\\uDE00\"}}]}}}";
+    AnilistMedia out[1];
+    size_t count = 0;
+    assert(anilist_parse_trending(json, strlen(json), out, 1, &count) == 0);
+    assert(count == 1);
+    assert(strcmp(out[0].romaji, "\xE3\x82\xA2\xE3\x83\x8B\xE3\x83\xA1") == 0);
+    assert(strcmp(out[0].english, "\xF0\x9F\x98\x80") == 0);
+}
+
 static void test_embedded_nul_text(void)
 {
     const char *json =
@@ -160,6 +174,7 @@ int main(void)
     test_valid_response();
     test_ongoing_media_metadata();
     test_unknown_episode_count();
+    test_unicode_escapes();
     test_embedded_nul_text();
     test_invalid_json();
     test_bounds_and_missing_fields();
