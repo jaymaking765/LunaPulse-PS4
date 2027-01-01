@@ -70,7 +70,7 @@ static void test_unicode_escapes(void)
     const char *json =
         "{\"data\":{\"Page\":{\"media\":["
         "{\"id\":90,\"title\":{\"romaji\":\"\\u30a2\\u30cb\\u30e1\","
-        "\"english\":\"\\uD83D\\uDE00\"}}]}}}";
+        "\"english\":\"\\uD83D\\uDE00\",\"description\":\"\\u30a2\"}}]}}}";
     AnilistMedia out[1];
     size_t count = 0;
     assert(anilist_parse_trending(json, strlen(json), out, 1, &count) == 0);
