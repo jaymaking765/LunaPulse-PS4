@@ -235,6 +235,40 @@ static int copy_string(const char *s, const JToken *t, size_t idx,
     return used ? 0 : -1;
 }
 
+static int number_value(const char *s, const JToken *t, size_t idx, int *out) {
+    char buf[32], *end;
+    size_t n;
+    long value;
+    if (idx == (size_t)-1 || t[idx].type != J_PRIMITIVE) return -1;
+    n = t[idx].end - t[idx].start;
+    if (!n || n >= sizeof(buf)) return -1;
+    memcpy(buf, s + t[idx].start, n);
+    buf[n] = '\0';
+    if (!strcmp(buf, "null")) return -1;
+    errno = 0;
+    value = strtol(buf, &end, 10);
+    if (errno || *end || value < 0 || value > INT_MAX) return -1;
+    *out = (int)value;
+    return 0;
+}
+
+static int timestamp_value(const char *s, const JToken *t, size_t idx,
+                           int *out) {
+    char buf[32], *end;
+    size_t n;
+    long value;
+    if (idx == (size_t)-1 || t[idx].type != J_PRIMITIVE) return -1;
+    n = t[idx].end - t[idx].start;
+    if (!n || n >= sizeof(buf)) return -1;
+    memcpy(buf, s + t[idx].start, n);
+    buf[n] = '\0';
+    errno = 0;
+    value = strtol(buf, &end, 10);
+    if (errno || *end || value < 0 || value > INT_MAX) return -1;
+    *out = (int)value;
+    return 0;
+}
+
 static void get_text(const char *s,const JToken *t,size_t obj,const char *key,char *dst,size_t cap) {
     size_t v=object_get(s,t,obj,key); if(copy_string(s,t,v,dst,cap)) dst[0]='\0';
 }
