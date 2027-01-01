@@ -2,6 +2,7 @@ package com.lunapulse.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -18,6 +19,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,6 +48,7 @@ private val MutedText = Color(0xFF9AA4B2)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContent {
             MaterialTheme {
                 Surface(Modifier.fillMaxSize(), color = Obsidian) { LunaPulseHome() }
@@ -60,7 +65,9 @@ private enum class Destination(val label: String) {
 private fun LunaPulseHome() {
     var selectedDestination by remember { mutableIntStateOf(0) }
     BoxWithConstraints(
-        modifier = Modifier.fillMaxSize().background(Obsidian).padding(horizontal = 24.dp, vertical = 20.dp)
+        modifier = Modifier.fillMaxSize().background(Obsidian)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(horizontal = 24.dp, vertical = 20.dp)
     ) {
         if (maxWidth >= 840.dp) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
