@@ -69,3 +69,9 @@ and Browse grid from live AniList results. Poster textures are limited to
 CI build proves compilation and package structure, not that live CDN requests
 have been tested on a physical PS4.
 
+
+## Android application
+
+A separate native Android application is being developed in `androidApp/` using Kotlin and Jetpack Compose. It targets phones, tablets and Android TV with adaptive navigation and D-pad-friendly TV interaction. It shares the LunaPulse visual language but does not reuse the PS4 runtime or embed a WebView.
+
+The initial Android project foundation and planned cross-platform data boundaries are documented in [docs/android/README.md](docs/android/README.md). Android build validation runs independently from the OpenOrbis PS4 package workflow. Cross-device account synchronization is not active yet: the authentication provider and cloud database have not been selected, so no fake or vendor-locked sync implementation is included.
