@@ -2691,8 +2691,12 @@ static void draw_ui(SDL_Renderer *renderer) {
             const char *live = focused_media.english[0] ?
                                focused_media.english : focused_media.romaji;
             snprintf(hero_title, sizeof(hero_title), "%.127s", live);
-            snprintf(hero_meta, sizeof(hero_meta), "TRENDING NOW | %d EPISODES | SCORE %d/100",
-                     focused_media.episodes, focused_media.average_score);
+            if (focused_media.episodes > 0)
+                snprintf(hero_meta, sizeof(hero_meta), "TRENDING NOW | %d EPISODES | SCORE %d/100",
+                         focused_media.episodes, focused_media.average_score);
+            else
+                snprintf(hero_meta, sizeof(hero_meta), "TRENDING NOW | EPISODES TBD | SCORE %d/100",
+                         focused_media.average_score);
             snprintf(hero_description, sizeof(hero_description), "%.1023s",
                      focused_media.description);
         } else if (anilist_mutex) {
@@ -2703,8 +2707,12 @@ static void draw_ui(SDL_Renderer *renderer) {
                 const AnilistMedia *hero = &anilist_items[0];
                 const char *live = hero->english[0] ? hero->english : hero->romaji;
                 snprintf(hero_title, sizeof(hero_title), "%.127s", live);
-                snprintf(hero_meta, sizeof(hero_meta), "TRENDING NOW | %d EPISODES | SCORE %d/100",
-                         hero->episodes, hero->average_score);
+                if (hero->episodes > 0)
+                    snprintf(hero_meta, sizeof(hero_meta), "TRENDING NOW | %d EPISODES | SCORE %d/100",
+                             hero->episodes, hero->average_score);
+                else
+                    snprintf(hero_meta, sizeof(hero_meta), "TRENDING NOW | EPISODES TBD | SCORE %d/100",
+                             hero->average_score);
                 snprintf(hero_description, sizeof(hero_description), "%.1023s",
                          hero->description);
             }
