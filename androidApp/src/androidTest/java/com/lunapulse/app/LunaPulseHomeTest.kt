@@ -15,20 +15,20 @@ class LunaPulseHomeTest {
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun homeShowsPrimarySections() {
+    fun homeShowsCatalogSections() {
         composeRule.onNodeWithText("Trending Anime").assertExists()
         composeRule.onNodeWithText("Continue Watching").assertExists()
     }
 
     @Test
-    fun browseNavigationOpensBrowsePlaceholder() {
+    fun browseOpensAniListSearch() {
         composeRule.onNodeWithText("Browse").performClick()
-        composeRule.onNodeWithText("Browse is being built").assertExists()
+        composeRule.onNodeWithText("Search anime").assertExists()
     }
 
     @Test
     fun profileNavigationOpensProfilePlaceholder() {
         composeRule.onNodeWithText("Profile").performClick()
-        composeRule.onNodeWithText("Profile is being built").assertExists()
+        composeRule.onNodeWithText("Profile is coming soon").assertExists()
     }
 }
