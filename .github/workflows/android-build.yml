@@ -28,6 +28,9 @@ jobs:
     # Keep the emulator on the stable LTS image; ubuntu-latest has moved to 26.04,
     # where the emulator runner failed to expose emulator-5554 to adb.
     runs-on: ubuntu-24.04
+    # GitHub-hosted Linux runners lack KVM; explicitly allow the emulator's TCG fallback.
+    env:
+      ANDROID_I_WANT_MY_TCG: "yes"
     steps:
       - name: Check out source
         uses: actions/checkout@v4
