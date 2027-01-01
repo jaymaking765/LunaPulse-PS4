@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -16,6 +17,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -106,7 +109,7 @@ private fun Brand() {
 
 @Composable
 private fun HomeContent(destination: Destination, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         Text(destination.label, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(18.dp))
         if (destination == Destination.HOME) {
@@ -114,14 +117,14 @@ private fun HomeContent(destination: Destination, modifier: Modifier = Modifier)
             Spacer(Modifier.height(22.dp))
             Text("Trending Anime", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                repeat(5) { index -> PosterPlaceholder("Trending ${index + 1}", Modifier.weight(1f)) }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                repeat(5) { index -> PosterPlaceholder("Trending ${index + 1}", Modifier.width(120.dp)) }
             }
             Spacer(Modifier.height(22.dp))
             Text("Continue Watching", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                repeat(3) { index -> PosterPlaceholder("Continue ${index + 1}", Modifier.weight(1f)) }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                repeat(3) { index -> PosterPlaceholder("Continue ${index + 1}", Modifier.width(120.dp)) }
             }
         } else {
             Box(
