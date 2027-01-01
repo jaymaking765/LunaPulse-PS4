@@ -3418,8 +3418,6 @@ static int detail_media_episode_count(const AnilistMedia *media) {
         if (count <= 0 && media->next_airing_episode > 1)
             count = media->next_airing_episode - 1;
     }
-    /* Keep the selector usable when AniList has no episode estimate at all. */
-    if (count <= 0) count = 12;
     if (count > 500) count = 500;
     return count;
 }
@@ -3427,12 +3425,13 @@ static int detail_media_episode_count(const AnilistMedia *media) {
 static int detail_episode_count(void) {
     AnilistMedia media;
     size_t slot = ANILIST_HERO_SLOT;
-    if (!copy_selected_media(&media, &slot)) return 12;
+    if (!copy_selected_media(&media, &slot)) return 0;
     return detail_media_episode_count(&media);
 }
 
 static void detail_move_episode(int dx, int dy) {
     int count = detail_episode_count();
+    if (count <= 0) return;
     int index = detail_episode_page * 16 +
                 (detail_episode_index % 16);
     int column = index % 8;
@@ -3448,6 +3447,7 @@ static void detail_move_episode(int dx, int dy) {
 
 static void detail_change_page(int direction) {
     int count = detail_episode_count();
+    if (count <= 0) return;
     int pages = (count + 15) / 16;
     int page = detail_episode_page + direction;
     if (page < 0) page = pages - 1;
