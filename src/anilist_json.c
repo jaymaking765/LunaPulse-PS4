@@ -287,14 +287,31 @@ static void copy_plain_description(const char *json, const JToken *tokens,
             if (ch == 'n' || ch == 'r' || ch == 't') ch = ' ';
             else if (ch == 'b' || ch == 'f') ch = ' ';
             else if (ch == 'u' && a + 4 <= b) {
-                unsigned value = 0;
-                int k;
-                for (k = 0; k < 4; ++k) {
-                    unsigned char h = (unsigned char)json[a++];
-                    value = (value << 4) + (h >= '0' && h <= '9' ? h - '0' :
-                        h >= 'a' && h <= 'f' ? h - 'a' + 10 : h - 'A' + 10);
+                unsigned value;
+                if (decode_hex4(json, &a, b, &value) != 0) break;
+                if (value >= 0xd800 && value <= 0xdbff) {
+                    if (a + 6 <= b && json[a] == '\\' && json[a + 1] == 'u') {
+                        unsigned low;
+                        size_t low_position = a + 2;
+                        if (decode_hex4(json, &low_position, b, &low) == 0 &&
+                            low >= 0xdc00 && low <= 0xdfff) {
+                            value = 0x10000 +
+                                ((value - 0xd800) << 10) + (low - 0xdc00);
+                            a = low_position;
+                        } else {
+                            value = 0xfffd;
+                        }
+                    } else {
+                        value = 0xfffd;
+                    }
+                } else if (value >= 0xdc00 && value <= 0xdfff) {
+                    value = 0xfffd;
                 }
-                ch = value == 0 ? ' ' : (value < 128 ? (unsigned char)value : ' ');
+                if (value > 0x7f) {
+                    if (append_utf8(dst, cap, &out, value) != 0) break;
+                    continue;
+                }
+                ch = value == 0 ? ' ' : (unsigned char)value;
             }
         }
 
