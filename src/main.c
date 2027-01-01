@@ -961,21 +961,25 @@ static int publish_downloaded_cover(const char *url, size_t slot,
         return result ? result : -3;
     }
 
-    /* Keep this as a diagnostic-only pointer value before realloc. Do not
-       read transfer_buffer after realloc unless realloc returned NULL. */
+    /* Avoid realloc on the PS4 runtime allocator. The fetch buffer was
+       allocated with malloc(max_bytes); copy only the received image bytes
+       into an exact-sized malloc allocation, then release the transfer
+       buffer. Ownership of owned_buffer moves to cover_slots below. */
     snprintf(crumb, sizeof(crumb),
-             "ARTWORK: handoff 01 before realloc slot=%u ptr=%p size=%u cap=%u",
+             "ARTWORK: handoff 01 before compact malloc slot=%u ptr=%p size=%u cap=%u",
              (unsigned int)slot, (void *)transfer_buffer,
              (unsigned int)image_size, (unsigned int)max_bytes);
     lp_boot_log(crumb);
-    owned_buffer = (uint8_t *)realloc(transfer_buffer, image_size);
-    snprintf(crumb, sizeof(crumb),
-             "ARTWORK: handoff 02 after realloc new_ptr=%p",
-             (void *)(owned_buffer ? owned_buffer : transfer_buffer));
-    lp_boot_log(crumb);
-    if (!owned_buffer)
-        owned_buffer = transfer_buffer;
+    owned_buffer = (uint8_t *)malloc(image_size);
+    if (!owned_buffer) {
+        lp_boot_log("ARTWORK: compact image allocation failed");
+        free(transfer_buffer);
+        return -4;
+    }
+    memcpy(owned_buffer, transfer_buffer, image_size);
+    free(transfer_buffer);
     transfer_buffer = NULL;
+    lp_boot_log("ARTWORK: handoff 02 compact copy complete");
 
     lp_boot_log("ARTWORK: handoff 03 before mutex lock");
     if (SDL_LockMutex(anilist_mutex) != 0) {
