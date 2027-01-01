@@ -321,14 +321,10 @@ static void parse_media(const char *json, const JToken *tokens, size_t token,
     value = object_get(json, tokens, next_airing, "episode");
     (void)number_value(json, tokens, value, &item->next_airing_episode);
 
-    /* An ongoing anime's episodes field can be null. Estimate the currently
-       available count from the next scheduled episode, with a safe fallback. */
-    if (item->episodes <= 0) {
-        if (item->next_airing_episode > 1)
-            item->episodes = item->next_airing_episode - 1;
-        else
-            item->episodes = 12;
-    }
+    /* Only estimate an omitted total when a next-airing episode is known.
+       Otherwise leave zero to represent an unknown episode count. */
+    if (item->episodes <= 0 && item->next_airing_episode > 1)
+        item->episodes = item->next_airing_episode - 1;
 
     value = object_get(json, tokens, token, "averageScore");
     (void)number_value(json, tokens, value, &item->average_score);
