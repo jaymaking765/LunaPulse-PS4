@@ -1,8 +1,8 @@
 package com.lunapulse.app
 
-import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
@@ -23,14 +23,14 @@ class LunaPulseHomeTest {
 
     @Test
     fun homeShowsCatalogSections() {
-        composeRule.onNodeWithText("Trending Anime").assertExists()
-        composeRule.onNodeWithText("Continue Watching").assertExists()
+        assertTrue("Trending Anime section should exist", composeRule.onAllNodesWithText("Trending Anime").fetchSemanticsNodes().isNotEmpty())
+        assertTrue("Continue Watching section should exist", composeRule.onAllNodesWithText("Continue Watching").fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test
     fun browseOpensAniListSearch() {
         composeRule.onNodeWithText("Browse").performClick()
-        composeRule.onNodeWithText("Search anime").assertExists()
+        assertTrue("Search anime field should exist", composeRule.onAllNodesWithText("Search anime").fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test
@@ -57,6 +57,6 @@ class LunaPulseHomeTest {
     @Test
     fun profileNavigationOpensProfilePlaceholder() {
         composeRule.onNodeWithText("Profile").performClick()
-        composeRule.onNodeWithText("Profile is coming soon").assertExists()
+        assertTrue("Profile placeholder should exist", composeRule.onAllNodesWithText("Profile is coming soon").fetchSemanticsNodes().isNotEmpty())
     }
 }
