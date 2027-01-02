@@ -21,7 +21,7 @@ static void test_valid_response(void)
     assert(strcmp(out[0].cover_url, "https://img.test/a-extra.jpg") == 0);
     assert(strcmp(out[0].extra_large_cover_url, "https://img.test/a-large.jpg") == 0);
     assert(strcmp(out[0].banner_url, "https://img.test/banner.jpg") == 0);
-    assert(out[1].id == 102 && out[1].episodes == 12 && out[1].english[0] == '\0');
+    assert(out[1].id == 102 && out[1].episodes == 0 && out[1].english[0] == '\0');
     assert(strcmp(out[1].cover_url, "https://img.test/second-extra.jpg") == 0);
     assert(out[1].extra_large_cover_url[0] == '\0');
 }
@@ -48,6 +48,36 @@ static void test_ongoing_media_metadata(void)
     assert(out[0].next_airing_episode == 1150);
     assert(strcmp(out[0].description, "A long-running adventure & mystery.") == 0);
     assert(strcmp(out[0].genres, "Action, Adventure") == 0);
+}
+
+static void test_unknown_episode_count(void)
+{
+    const char *json =
+        "{\"data\":{\"Page\":{\"media\":["
+        "{\"id\":88,\"title\":{\"romaji\":\"Unknown total\"},\"episodes\":null},"
+        "{\"id\":89,\"title\":{\"romaji\":\"Starts airing\"},\"episodes\":null,"
+        "\"nextAiringEpisode\":{\"episode\":1}}]}}}";
+    AnilistMedia out[2];
+    size_t count = 0;
+    assert(anilist_parse_trending(json, strlen(json), out, 2, &count) == 0);
+    assert(count == 2);
+    assert(out[0].episodes == 0);
+    assert(out[1].episodes == 0);
+}
+
+static void test_unicode_escapes(void)
+{
+    const char *json =
+        "{\"data\":{\"Page\":{\"media\":["
+        "{\"id\":90,\"title\":{\"romaji\":\"\\u30a2\\u30cb\\u30e1\","
+        "\"english\":\"\\uD83D\\uDE00\"},\"description\":\"\\u30a2\"}]}}}";
+    AnilistMedia out[1];
+    size_t count = 0;
+    assert(anilist_parse_trending(json, strlen(json), out, 1, &count) == 0);
+    assert(count == 1);
+    assert(strcmp(out[0].romaji, "\xE3\x82\xA2\xE3\x83\x8B\xE3\x83\xA1") == 0);
+    assert(strcmp(out[0].english, "\xF0\x9F\x98\x80") == 0);
+    assert(strcmp(out[0].description, "\xE3\x82\xA2") == 0);
 }
 
 static void test_embedded_nul_text(void)
@@ -144,6 +174,8 @@ int main(void)
 {
     test_valid_response();
     test_ongoing_media_metadata();
+    test_unknown_episode_count();
+    test_unicode_escapes();
     test_embedded_nul_text();
     test_invalid_json();
     test_bounds_and_missing_fields();

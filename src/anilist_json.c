@@ -135,56 +135,140 @@ static size_t object_get(const char *s, const JToken *t, size_t obj, const char 
     }
     return (size_t)-1;
 }
-static int copy_string(const char *s, const JToken *t, size_t idx, char *dst, size_t cap) {
-    size_t a, b, n, o=0;
-    if (idx == (size_t)-1 || t[idx].type != J_STRING || cap == 0) return -1;
-    a=t[idx].start; b=t[idx].end;
-    while (a < b && o + 1 < cap) {
-        unsigned char c=(unsigned char)s[a++];
-        if (c=='\\' && a<b) {
-            c=(unsigned char)s[a++];
-            if (c=='u') {
-                unsigned value=0;
-                if (a+4>b) break;
-                for (int k=0;k<4;k++) {
-                    unsigned char h=(unsigned char)s[a++];
-                    value=(value<<4)+(h>='0'&&h<='9'?h-'0':
-                        h>='a'&&h<='f'?h-'a'+10:h-'A'+10);
-                }
-                c=value==0?' ':(value<=0x7f?(unsigned char)value:'?');
-            }
-            else if(c=='n') c='\n'; else if(c=='r') c='\r'; else if(c=='t') c='\t';
-            else if(c=='b') c=' '; else if(c=='f') c=' ';
-        }
-        dst[o++]=(char)c;
+static int hex_value(unsigned char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+static int decode_hex4(const char *s, size_t *position, size_t end,
+                       unsigned *value) {
+    unsigned result = 0;
+    if (*position + 4 > end) return -1;
+    for (int i = 0; i < 4; ++i) {
+        int digit = hex_value((unsigned char)s[(*position)++]);
+        if (digit < 0) return -1;
+        result = (result << 4) | (unsigned)digit;
     }
-    dst[o]='\0'; n=o; return n ? 0 : -1;
+    *value = result;
+    return 0;
 }
+
+static int append_utf8(char *dst, size_t capacity, size_t *used,
+                       unsigned codepoint) {
+    unsigned char bytes[4];
+    size_t count;
+    if (codepoint == 0) codepoint = ' ';
+    if (codepoint <= 0x7f) {
+        bytes[0] = (unsigned char)codepoint;
+        count = 1;
+    } else if (codepoint <= 0x7ff) {
+        bytes[0] = (unsigned char)(0xc0 | (codepoint >> 6));
+        bytes[1] = (unsigned char)(0x80 | (codepoint & 0x3f));
+        count = 2;
+    } else if (codepoint <= 0xffff) {
+        bytes[0] = (unsigned char)(0xe0 | (codepoint >> 12));
+        bytes[1] = (unsigned char)(0x80 | ((codepoint >> 6) & 0x3f));
+        bytes[2] = (unsigned char)(0x80 | (codepoint & 0x3f));
+        count = 3;
+    } else {
+        bytes[0] = (unsigned char)(0xf0 | (codepoint >> 18));
+        bytes[1] = (unsigned char)(0x80 | ((codepoint >> 12) & 0x3f));
+        bytes[2] = (unsigned char)(0x80 | ((codepoint >> 6) & 0x3f));
+        bytes[3] = (unsigned char)(0x80 | (codepoint & 0x3f));
+        count = 4;
+    }
+    if (*used + count >= capacity) return -1;
+    memcpy(dst + *used, bytes, count);
+    *used += count;
+    dst[*used] = '\0';
+    return 0;
+}
+
+static int copy_string(const char *s, const JToken *t, size_t idx,
+                       char *dst, size_t cap) {
+    size_t a, b, used = 0;
+    if (!cap) return -1;
+    dst[0] = '\0';
+    if (idx == (size_t)-1 || t[idx].type != J_STRING) return -1;
+    a = t[idx].start;
+    b = t[idx].end;
+    while (a < b) {
+        unsigned char c = (unsigned char)s[a++];
+        if (c == '\\') {
+            unsigned codepoint;
+            if (a >= b) break;
+            c = (unsigned char)s[a++];
+            if (c == 'u') {
+                if (decode_hex4(s, &a, b, &codepoint) != 0) return -1;
+                if (codepoint >= 0xd800 && codepoint <= 0xdbff) {
+                    if (a + 6 <= b && s[a] == '\\' && s[a + 1] == 'u') {
+                        unsigned low;
+                        size_t low_position = a + 2;
+                        if (decode_hex4(s, &low_position, b, &low) == 0 &&
+                            low >= 0xdc00 && low <= 0xdfff) {
+                            codepoint = 0x10000 +
+                                ((codepoint - 0xd800) << 10) + (low - 0xdc00);
+                            a = low_position;
+                        } else {
+                            codepoint = 0xfffd;
+                        }
+                    } else {
+                        codepoint = 0xfffd;
+                    }
+                } else if (codepoint >= 0xdc00 && codepoint <= 0xdfff) {
+                    codepoint = 0xfffd;
+                }
+                if (append_utf8(dst, cap, &used, codepoint) != 0) break;
+                continue;
+            }
+            if (c == 'n') c = '\n';
+            else if (c == 'r') c = '\r';
+            else if (c == 't') c = '\t';
+            else if (c == 'b' || c == 'f') c = ' ';
+        }
+        if (used + 1 >= cap) break;
+        dst[used++] = (char)c;
+        dst[used] = '\0';
+    }
+    return used ? 0 : -1;
+}
+
 static int number_value(const char *s, const JToken *t, size_t idx, int *out) {
-    char buf[32], *end; size_t n;
-    if (idx==(size_t)-1 || t[idx].type!=J_PRIMITIVE) return -1;
-    n=t[idx].end-t[idx].start; if(!n || n>=sizeof(buf)) return -1;
-    memcpy(buf,s+t[idx].start,n); buf[n]='\0';
-    if (!strcmp(buf,"null")) return -1;
-    errno=0; long v=strtol(buf,&end,10);
-    if(errno || *end || v<0 || v>INT_MAX) return -1;
-    *out=(int)v; return 0;
-}
-static int timestamp_value(const char *s, const JToken *t, size_t idx, int *out) {
     char buf[32], *end;
     size_t n;
     long value;
-    if (idx==(size_t)-1 || t[idx].type!=J_PRIMITIVE) return -1;
-    n=t[idx].end-t[idx].start;
-    if (!n || n>=sizeof(buf)) return -1;
-    memcpy(buf,s+t[idx].start,n);
-    buf[n]='\0';
-    errno=0;
-    value=strtol(buf,&end,10);
-    if (errno || *end || value<0 || value>INT_MAX) return -1;
-    *out=(int)value;
+    if (idx == (size_t)-1 || t[idx].type != J_PRIMITIVE) return -1;
+    n = t[idx].end - t[idx].start;
+    if (!n || n >= sizeof(buf)) return -1;
+    memcpy(buf, s + t[idx].start, n);
+    buf[n] = '\0';
+    if (!strcmp(buf, "null")) return -1;
+    errno = 0;
+    value = strtol(buf, &end, 10);
+    if (errno || *end || value < 0 || value > INT_MAX) return -1;
+    *out = (int)value;
     return 0;
 }
+
+static int timestamp_value(const char *s, const JToken *t, size_t idx,
+                           int *out) {
+    char buf[32], *end;
+    size_t n;
+    long value;
+    if (idx == (size_t)-1 || t[idx].type != J_PRIMITIVE) return -1;
+    n = t[idx].end - t[idx].start;
+    if (!n || n >= sizeof(buf)) return -1;
+    memcpy(buf, s + t[idx].start, n);
+    buf[n] = '\0';
+    errno = 0;
+    value = strtol(buf, &end, 10);
+    if (errno || *end || value < 0 || value > INT_MAX) return -1;
+    *out = (int)value;
+    return 0;
+}
+
 static void get_text(const char *s,const JToken *t,size_t obj,const char *key,char *dst,size_t cap) {
     size_t v=object_get(s,t,obj,key); if(copy_string(s,t,v,dst,cap)) dst[0]='\0';
 }
@@ -237,14 +321,31 @@ static void copy_plain_description(const char *json, const JToken *tokens,
             if (ch == 'n' || ch == 'r' || ch == 't') ch = ' ';
             else if (ch == 'b' || ch == 'f') ch = ' ';
             else if (ch == 'u' && a + 4 <= b) {
-                unsigned value = 0;
-                int k;
-                for (k = 0; k < 4; ++k) {
-                    unsigned char h = (unsigned char)json[a++];
-                    value = (value << 4) + (h >= '0' && h <= '9' ? h - '0' :
-                        h >= 'a' && h <= 'f' ? h - 'a' + 10 : h - 'A' + 10);
+                unsigned value;
+                if (decode_hex4(json, &a, b, &value) != 0) break;
+                if (value >= 0xd800 && value <= 0xdbff) {
+                    if (a + 6 <= b && json[a] == '\\' && json[a + 1] == 'u') {
+                        unsigned low;
+                        size_t low_position = a + 2;
+                        if (decode_hex4(json, &low_position, b, &low) == 0 &&
+                            low >= 0xdc00 && low <= 0xdfff) {
+                            value = 0x10000 +
+                                ((value - 0xd800) << 10) + (low - 0xdc00);
+                            a = low_position;
+                        } else {
+                            value = 0xfffd;
+                        }
+                    } else {
+                        value = 0xfffd;
+                    }
+                } else if (value >= 0xdc00 && value <= 0xdfff) {
+                    value = 0xfffd;
                 }
-                ch = value == 0 ? ' ' : (value < 128 ? (unsigned char)value : ' ');
+                if (value > 0x7f) {
+                    if (append_utf8(dst, cap, &out, value) != 0) break;
+                    continue;
+                }
+                ch = value == 0 ? ' ' : (unsigned char)value;
             }
         }
 
@@ -321,14 +422,10 @@ static void parse_media(const char *json, const JToken *tokens, size_t token,
     value = object_get(json, tokens, next_airing, "episode");
     (void)number_value(json, tokens, value, &item->next_airing_episode);
 
-    /* An ongoing anime's episodes field can be null. Estimate the currently
-       available count from the next scheduled episode, with a safe fallback. */
-    if (item->episodes <= 0) {
-        if (item->next_airing_episode > 1)
-            item->episodes = item->next_airing_episode - 1;
-        else
-            item->episodes = 12;
-    }
+    /* Only estimate an omitted total when a next-airing episode is known.
+       Otherwise leave zero to represent an unknown episode count. */
+    if (item->episodes <= 0 && item->next_airing_episode > 1)
+        item->episodes = item->next_airing_episode - 1;
 
     value = object_get(json, tokens, token, "averageScore");
     (void)number_value(json, tokens, value, &item->average_score);

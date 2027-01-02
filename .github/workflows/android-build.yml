@@ -1,0 +1,74 @@
+name: Android build
+
+on:
+  push:
+    branches:
+      - main
+      - feature/android-native-foundation
+    paths:
+      - "androidApp/**"
+      - "gradle/**"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - ".github/workflows/android-build.yml"
+  pull_request:
+    paths:
+      - "androidApp/**"
+      - "gradle/**"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - ".github/workflows/android-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-debug:
+    # Keep the emulator on the stable LTS image; ubuntu-latest has moved to 26.04,
+    # where the emulator runner failed to expose emulator-5554 to adb.
+    runs-on: ubuntu-24.04
+    # GitHub-hosted Linux runners lack KVM; explicitly allow the emulator's TCG fallback.
+    env:
+      ANDROID_I_WANT_MY_TCG: "yes"
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          # Explicit packages avoid the deprecated legacy "tools" package
+          # that setup-android otherwise attempts to resolve on some runners.
+          packages: platform-tools platforms;android-36 build-tools;36.0.0
+          accept-android-sdk-licenses: true
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+      - name: Run Android lint and unit tests
+        run: gradle --no-daemon :androidApp:lintDebug :androidApp:testDebugUnitTest
+      - name: Run Compose UI smoke tests on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          # AOSP ATD is a lean test-device image; this app does not require Play Services.
+          target: aosp_atd
+          arch: x86_64
+          profile: pixel_6
+          emulator-boot-timeout: 900
+          disable-animations: true
+          script: gradle --no-daemon :androidApp:connectedDebugAndroidTest
+      - name: Assemble debug APK
+        run: gradle --no-daemon :androidApp:assembleDebug
+      - name: Upload Android debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: LunaPulse-Android-Debug-APK
+          path: androidApp/build/outputs/apk/debug/androidApp-debug.apk
+          if-no-files-found: error
+          retention-days: 14

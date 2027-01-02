@@ -929,7 +929,7 @@ static int publish_downloaded_cover(const char *url, size_t slot,
     uint8_t *owned_buffer = NULL;
     size_t image_size = 0;
     int result;
-    char crumb[128];
+    char crumb[256];
 
     (void)media_id; /* Artwork is intentionally RAM-only; never write cover files. */
     if (!url || !url[0] ||
@@ -952,23 +952,43 @@ static int publish_downloaded_cover(const char *url, size_t slot,
              kind, (unsigned int)item_index, result, (unsigned int)image_size);
     lp_boot_log(crumb);
     if (result != 0 || image_size == 0 || image_size > max_bytes) {
+        snprintf(crumb, sizeof(crumb),
+                 "ARTWORK: handoff rejected slot=%u result=%d size=%u cap=%u",
+                 (unsigned int)slot, result, (unsigned int)image_size,
+                 (unsigned int)max_bytes);
+        lp_boot_log(crumb);
         free(transfer_buffer);
         return result ? result : -3;
     }
 
-    /* Shrink the transfer allocation in place for the render-thread handoff.
-       If realloc cannot shrink it, keep the original valid allocation rather
-       than allocating a second full image buffer and copying the payload. */
-    owned_buffer = (uint8_t *)realloc(transfer_buffer, image_size);
-    if (!owned_buffer)
-        owned_buffer = transfer_buffer;
+    /* Avoid realloc on the PS4 runtime allocator. The fetch buffer was
+       allocated with malloc(max_bytes); copy only the received image bytes
+       into an exact-sized malloc allocation, then release the transfer
+       buffer. Ownership of owned_buffer moves to cover_slots below. */
+    snprintf(crumb, sizeof(crumb),
+             "ARTWORK: handoff 01 before compact malloc slot=%u ptr=%p size=%u cap=%u",
+             (unsigned int)slot, (void *)transfer_buffer,
+             (unsigned int)image_size, (unsigned int)max_bytes);
+    lp_boot_log(crumb);
+    owned_buffer = (uint8_t *)malloc(image_size);
+    if (!owned_buffer) {
+        lp_boot_log("ARTWORK: compact image allocation failed");
+        free(transfer_buffer);
+        return -4;
+    }
+    memcpy(owned_buffer, transfer_buffer, image_size);
+    free(transfer_buffer);
     transfer_buffer = NULL;
+    lp_boot_log("ARTWORK: handoff 02 compact copy complete");
 
+    lp_boot_log("ARTWORK: handoff 03 before mutex lock");
     if (SDL_LockMutex(anilist_mutex) != 0) {
         free(owned_buffer);
         lp_boot_log("ARTWORK: catalog mutex lock failed at handoff");
         return -5;
     }
+    lp_boot_log("ARTWORK: handoff 04 after mutex lock");
+
     {
         size_t cached_bytes = 0;
         size_t previous_size = cover_slots[slot].length;
@@ -976,6 +996,12 @@ static int publish_downloaded_cover(const char *url, size_t slot,
             if (cover_slots[i].bytes)
                 cached_bytes += cover_slots[i].length;
         }
+        snprintf(crumb, sizeof(crumb),
+                 "ARTWORK: handoff 04b budget slot=%u cached=%u prev=%u new=%u cap=%u",
+                 (unsigned int)slot, (unsigned int)cached_bytes,
+                 (unsigned int)previous_size, (unsigned int)image_size,
+                 (unsigned int)LP_COVER_RAM_BYTES_CAP);
+        lp_boot_log(crumb);
         if (cached_bytes < previous_size ||
             cached_bytes - previous_size > LP_COVER_RAM_BYTES_CAP ||
             image_size > LP_COVER_RAM_BYTES_CAP -
@@ -986,18 +1012,24 @@ static int publish_downloaded_cover(const char *url, size_t slot,
             return -6;
         }
     }
+
+    snprintf(crumb, sizeof(crumb),
+             "ARTWORK: handoff 05 before free slot=%u old_ptr=%p",
+             (unsigned int)slot, (void *)cover_slots[slot].bytes);
+    lp_boot_log(crumb);
     free(cover_slots[slot].bytes);
     cover_slots[slot].bytes = owned_buffer;
     cover_slots[slot].length = image_size;
     ++anilist_revision;
+    lp_boot_log("ARTWORK: handoff 06 before mutex unlock");
     SDL_UnlockMutex(anilist_mutex);
+    lp_boot_log("ARTWORK: handoff 07 after mutex unlock");
 
     snprintf(crumb, sizeof(crumb), "ARTWORK: %s[%u] RAM bytes published slot=%u",
              kind, (unsigned int)item_index, (unsigned int)slot);
     lp_boot_log(crumb);
     return 0;
 }
-
 
 static int publish_media_cover(const AnilistMedia *media, size_t slot,
                                const char *kind, size_t item_index,
@@ -1027,7 +1059,12 @@ typedef struct {
 static int cover_reload_worker(void *opaque) {
     CoverReloadJob *job = (CoverReloadJob *)opaque;
     int result = -1;
+    char crumb[128];
     if (job) {
+        snprintf(crumb, sizeof(crumb),
+                 "ARTWORK: worker start job=%p slot=%u",
+                 (void *)job, (unsigned int)job->slot);
+        lp_boot_log(crumb);
         result = publish_downloaded_cover(job->cover_url, job->slot,
                                           "LRU_RELOAD", job->slot,
                                           job->media_id, LP_COVER_MAX_BYTES);
@@ -1038,6 +1075,7 @@ static int cover_reload_worker(void *opaque) {
                                               job->slot, job->media_id,
                                               LP_COVER_MAX_BYTES);
         }
+        lp_boot_log("ARTWORK: worker before completion mutex");
         if (anilist_mutex && SDL_LockMutex(anilist_mutex) == 0) {
             if (job->slot < sizeof(cover_slots) / sizeof(cover_slots[0])) {
                 cover_slots[job->slot].reload_pending = 0;
@@ -1047,12 +1085,21 @@ static int cover_reload_worker(void *opaque) {
             cover_reload_loading = 0;
             ++anilist_revision;
             SDL_UnlockMutex(anilist_mutex);
+            lp_boot_log("ARTWORK: worker after completion mutex");
+        } else {
+            lp_boot_log("ARTWORK: worker completion mutex lock failed");
         }
+        snprintf(crumb, sizeof(crumb),
+                 "ARTWORK: worker 01 before free job=%p result=%d",
+                 (void *)job, result);
+        lp_boot_log(crumb);
         free(job);
+        lp_boot_log("ARTWORK: worker 02 after free(job)");
     }
     /* Publish completion independently of the catalog mutex. The render
        thread may reap only after this flag is set, never on a failed lock. */
     SDL_AtomicSet(&cover_reload_done, 1);
+    lp_boot_log("ARTWORK: worker 03 exit");
     return result;
 }
 
@@ -2691,8 +2738,12 @@ static void draw_ui(SDL_Renderer *renderer) {
             const char *live = focused_media.english[0] ?
                                focused_media.english : focused_media.romaji;
             snprintf(hero_title, sizeof(hero_title), "%.127s", live);
-            snprintf(hero_meta, sizeof(hero_meta), "TRENDING NOW | %d EPISODES | SCORE %d/100",
-                     focused_media.episodes, focused_media.average_score);
+            if (focused_media.episodes > 0)
+                snprintf(hero_meta, sizeof(hero_meta), "TRENDING NOW | %d EPISODES | SCORE %d/100",
+                         focused_media.episodes, focused_media.average_score);
+            else
+                snprintf(hero_meta, sizeof(hero_meta), "TRENDING NOW | EPISODES TBD | SCORE %d/100",
+                         focused_media.average_score);
             snprintf(hero_description, sizeof(hero_description), "%.1023s",
                      focused_media.description);
         } else if (anilist_mutex) {
@@ -2703,8 +2754,12 @@ static void draw_ui(SDL_Renderer *renderer) {
                 const AnilistMedia *hero = &anilist_items[0];
                 const char *live = hero->english[0] ? hero->english : hero->romaji;
                 snprintf(hero_title, sizeof(hero_title), "%.127s", live);
-                snprintf(hero_meta, sizeof(hero_meta), "TRENDING NOW | %d EPISODES | SCORE %d/100",
-                         hero->episodes, hero->average_score);
+                if (hero->episodes > 0)
+                    snprintf(hero_meta, sizeof(hero_meta), "TRENDING NOW | %d EPISODES | SCORE %d/100",
+                             hero->episodes, hero->average_score);
+                else
+                    snprintf(hero_meta, sizeof(hero_meta), "TRENDING NOW | EPISODES TBD | SCORE %d/100",
+                             hero->average_score);
                 snprintf(hero_description, sizeof(hero_description), "%.1023s",
                          hero->description);
             }
@@ -3410,8 +3465,6 @@ static int detail_media_episode_count(const AnilistMedia *media) {
         if (count <= 0 && media->next_airing_episode > 1)
             count = media->next_airing_episode - 1;
     }
-    /* Keep the selector usable when AniList has no episode estimate at all. */
-    if (count <= 0) count = 12;
     if (count > 500) count = 500;
     return count;
 }
@@ -3419,12 +3472,13 @@ static int detail_media_episode_count(const AnilistMedia *media) {
 static int detail_episode_count(void) {
     AnilistMedia media;
     size_t slot = ANILIST_HERO_SLOT;
-    if (!copy_selected_media(&media, &slot)) return 12;
+    if (!copy_selected_media(&media, &slot)) return 0;
     return detail_media_episode_count(&media);
 }
 
 static void detail_move_episode(int dx, int dy) {
     int count = detail_episode_count();
+    if (count <= 0) return;
     int index = detail_episode_page * 16 +
                 (detail_episode_index % 16);
     int column = index % 8;
@@ -3440,6 +3494,7 @@ static void detail_move_episode(int dx, int dy) {
 
 static void detail_change_page(int direction) {
     int count = detail_episode_count();
+    if (count <= 0) return;
     int pages = (count + 15) / 16;
     int page = detail_episode_page + direction;
     if (page < 0) page = pages - 1;
