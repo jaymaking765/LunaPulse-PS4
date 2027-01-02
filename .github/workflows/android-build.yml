@@ -56,9 +56,11 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
-          target: google_apis
+          # AOSP ATD is a lean test-device image; this app does not require Play Services.
+          target: aosp_atd
           arch: x86_64
           profile: pixel_6
+          emulator-boot-timeout: 900
           disable-animations: true
           script: gradle --no-daemon :androidApp:connectedDebugAndroidTest
       - name: Assemble debug APK
