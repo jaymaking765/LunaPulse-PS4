@@ -179,7 +179,7 @@ private fun NavigationRail(selected: Int, onSelect: (Int) -> Unit, modifier: Mod
         Brand()
         Spacer(Modifier.height(30.dp))
         Destination.entries.forEachIndexed { index, destination ->
-            NavigationItem(destination.label, selected == index) { onSelect(index) }
+            NavigationItem(destination.label, selected == index, { onSelect(index) }, Modifier.weight(1f))
         }
     }
 }
@@ -349,8 +349,8 @@ private fun AnimeDetails(anime: Anime) {
 }
 
 @Composable
-private fun NavigationItem(label: String, selected: Boolean, onClick: () -> Unit) {
-    Surface(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
+private fun NavigationItem(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
         color = if (selected) Color(0xFF10283A) else Color.Transparent) {
         Text(label, Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             color = if (selected) ElectricBlue else MutedText,
