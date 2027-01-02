@@ -360,9 +360,9 @@ private fun NavigationItem(label: String, selected: Boolean, onClick: () -> Unit
 
 @Composable
 private fun BottomNavigation(selected: Int, onSelect: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Destination.entries.forEachIndexed { index, destination ->
-            NavigationItem(destination.label, selected == index) { onSelect(index) }
+            NavigationItem(destination.label, selected == index, { onSelect(index) }, Modifier.weight(1f))
         }
     }
 }
